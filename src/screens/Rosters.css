@@ -762,11 +762,6 @@
   border-top: 1px solid var(--border);
 }
 
-.picker__weapons {
-  margin: 0.5rem 0 0;
-  font-size: 0.8125rem;
-}
-
 .picker .sheets__roles {
   margin-bottom: 0.25rem;
 }

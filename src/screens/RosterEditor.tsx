@@ -41,13 +41,13 @@ import { WARLORD_CATEGORY } from '@/roster/vocabulary'
 import { COST_TYPE } from '@/data/bsdata/schema'
 import { OptionTree, UnitEditor, effectsForBuiltUnit, type AttachedUnit } from './UnitEditor'
 import { modelCount, modelsOnTable } from '@/roster/size'
+import { DatasheetBody } from './DatasheetBody'
 import type { StatMod } from '@/play/mods'
 import { scrollParent, scrollToTop } from './scrollToTop'
 import { JumpBar } from './JumpBar'
 import { titleCase } from '@/missions/types'
 import { StatStrip } from './StatStrip'
 import { Marked } from './Marked'
-import { shortText } from '@/reminders/heuristics'
 import './Rosters.css'
 import './Units.css'
 
@@ -1206,7 +1206,7 @@ function UnitPicker({
                         <button
                           className="picker__info tap"
                           aria-expanded={expanded}
-                          aria-label={`${expanded ? 'Hide' : 'Show'} abilities of ${entry.name}`}
+                          aria-label={`${expanded ? 'Hide' : 'Show'} the datasheet of ${entry.name}`}
                           onClick={() => setOpen(expanded ? null : id)}
                         >
                           {expanded ? '−' : 'i'}
@@ -1214,27 +1214,12 @@ function UnitPicker({
                       )}
                     </div>
                     {expanded && sheet && (
-                      <div className="picker__preview">
-                        {abilitiesInArmy(sheet.abilities, detachmentNames, []).length > 0 && (
-                          <ul className="abilities">
-                            {abilitiesInArmy(sheet.abilities, detachmentNames, []).map((a) => (
-                              <li key={a.id} className="abilities__item">
-                                <div className="abilities__head">{a.name}</div>
-                                <p className="abilities__text">
-                                  <Marked text={shortText(a.text) || a.text} />
-                                </p>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        {sheet.weapons.length > 0 && (
-                          <p className="muted picker__weapons">
-                            Weapons: {[...new Set(sheet.weapons.map((w) => w.name.split(' - ')[0]))].join(', ')}
-                          </p>
-                        )}
-                        <p className="muted picker__weapons">
-                          {sheet.keywords.join(', ')}
-                        </p>
+                      <div className="picker__preview sheet">
+                        <DatasheetBody
+                          sheet={sheet}
+                          abilities={abilitiesInArmy(sheet.abilities, detachmentNames, [])}
+                          stats={sheet.stats.length > 1}
+                        />
                       </div>
                     )}
                   </li>

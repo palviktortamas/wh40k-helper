@@ -2343,3 +2343,13 @@ Answered 2026-09-13: transports are v1 (built); the §9 example is updated in sp
 - Fix the same day (owner's screenshot: a Warboss, 1 in list, 1 owned, still offered): a
   single-model datasheet is itself the `model` selection with no model rows under it, so
   `modelCount` said 0. The filter now uses `modelsOnTable` (`roster/size.ts`).
+
+## Done 2026-11-30 - the add-unit picker's "i" shows the whole datasheet
+
+- Owner: the info button in the add-unit picker should write out the whole sheet. The datasheet
+  browser's body is now `screens/DatasheetBody.tsx` (points, characteristics, weapon tables,
+  composition, abilities in full, attachment, keywords), used by `DatasheetDetail` and by the
+  picker preview. The picker passes only the abilities the army can use (`abilitiesInArmy`) and
+  hides the stat table unless the sheet has several profiles (the row already shows the strip).
+- Checked in headless Chrome at 390 px on the real Orks catalogue: a Warboss preview lists all
+  sections, no console errors, no sideways page scroll.
