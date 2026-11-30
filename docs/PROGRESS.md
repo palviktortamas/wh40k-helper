@@ -2340,3 +2340,6 @@ Answered 2026-09-13: transports are v1 (built); the §9 example is updated in sp
   stage, and the datasheet drops out once what is left cannot make a unit of its smallest priced
   size (25 assembled, 20 in the list, sold in 10s → hidden). "All units" ignores the collection.
 - The picker stays open while adding, so the last copy disappears as soon as it is added.
+- Fix the same day (owner's screenshot: a Warboss, 1 in list, 1 owned, still offered): a
+  single-model datasheet is itself the `model` selection with no model rows under it, so
+  `modelCount` said 0. The filter now uses `modelsOnTable` (`roster/size.ts`).

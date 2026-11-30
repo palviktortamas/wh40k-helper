@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { buildGraph } from './resolve'
 import { analyseRoster } from './evaluate'
 import { instantiate } from './defaults'
-import { canResize, isAtMaxSize, modelCount, withUnitSize } from './size'
+import { canResize, isAtMaxSize, modelCount, modelsOnTable, withUnitSize } from './size'
 import { COST_TYPE } from '@/data/bsdata/schema'
 import type { Catalogue, GameSystem, SelectionEntry } from '@/data/bsdata/schema'
 import type { Roster, Selection } from './types'
@@ -129,6 +129,17 @@ const errorsIn = (unit: Selection): string[] =>
 describe('modelCount', () => {
   it('counts the models directly under the unit', () => {
     expect(modelCount(aMob())).toBe(10)
+  })
+})
+
+describe('modelsOnTable', () => {
+  it('counts a mob by its model rows', () => {
+    expect(modelsOnTable(aMob())).toBe(10)
+  })
+  it('counts a single-model datasheet as the one model it is', () => {
+    const hero: Selection = { id: 's-hero', entryId: 'e-hero', name: 'Hero', type: 'model', count: 1, selections: [] } as unknown as Selection
+    expect(modelCount(hero)).toBe(0)
+    expect(modelsOnTable(hero)).toBe(1)
   })
 })
 

@@ -40,7 +40,7 @@ import { groupByRole, roleKey, roleOf } from '@/roster/roles'
 import { WARLORD_CATEGORY } from '@/roster/vocabulary'
 import { COST_TYPE } from '@/data/bsdata/schema'
 import { OptionTree, UnitEditor, effectsForBuiltUnit, type AttachedUnit } from './UnitEditor'
-import { modelCount } from '@/roster/size'
+import { modelCount, modelsOnTable } from '@/roster/size'
 import type { StatMod } from '@/play/mods'
 import { scrollParent, scrollToTop } from './scrollToTop'
 import { JumpBar } from './JumpBar'
@@ -149,7 +149,7 @@ export function RosterEditor() {
   for (const unit of roster.selections) picked.set(unit.entryId, (picked.get(unit.entryId) ?? 0) + 1)
   /** Models of each datasheet the roster fields — what the collection filter counts against. */
   const pickedModels = new Map<string, number>()
-  for (const unit of roster.selections) pickedModels.set(unit.entryId, (pickedModels.get(unit.entryId) ?? 0) + modelCount(unit))
+  for (const unit of roster.selections) pickedModels.set(unit.entryId, (pickedModels.get(unit.entryId) ?? 0) + modelsOnTable(unit))
 
   const addUnit = (entry: ResolvedEntry) => {
     update({ ...roster, selections: [...roster.selections, instantiate(entry)] })

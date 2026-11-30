@@ -27,6 +27,13 @@ const MAX_PASSES = 24
 export const modelCount = (unit: Selection): number =>
   unit.selections.filter((s) => s.type === 'model').reduce((sum, s) => sum + s.count, 0)
 
+/**
+ * Models a unit puts on the table. A single-model datasheet (a character) is
+ * itself the model and has no model rows under it, so `modelCount` says 0.
+ */
+export const modelsOnTable = (unit: Selection): number =>
+  unit.type === 'model' ? unit.count : modelCount(unit)
+
 /** Errors the unit itself is guilty of — the army around it is not the question. */
 function errorCount(unit: Selection, graph: CatalogueGraph): number {
   const ids = new Set<string>()
