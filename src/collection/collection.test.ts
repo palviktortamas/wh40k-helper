@@ -98,6 +98,20 @@ describe('the add-unit filter', () => {
     expect(hasStage(owned, 'planned')).toBe(false)
     expect(hasStage(entry('mob', 0, 0, 0, 10), 'planned')).toBe(true)
   })
+
+  it('drops a datasheet once the roster fields everything at that stage', () => {
+    const hero2 = entry('hero', 2, 2, 1)
+    expect(hasStage(hero2, 'assembled', 1, hero)).toBe(true)
+    expect(hasStage(hero2, 'assembled', 2, hero)).toBe(false)
+    expect(hasStage(hero2, 'painted', 1, hero)).toBe(false)
+    expect(hasStage(hero2, 'any', 5, hero)).toBe(true)
+  })
+
+  it('drops it when what is left cannot make the smallest unit', () => {
+    const mobs = entry('mob', 25, 25, 0)
+    expect(hasStage(mobs, 'assembled', 10, mob)).toBe(true)
+    expect(hasStage(mobs, 'assembled', 20, mob)).toBe(false)
+  })
 })
 
 describe('the collection screen filter', () => {

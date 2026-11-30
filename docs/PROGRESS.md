@@ -2330,3 +2330,13 @@ Cloudflare Worker (spec 4.2) or the manual file-import flow. Not started.
 - Which two factions come next (only needed to pick a Phase 6 test catalogue)?
 
 Answered 2026-09-13: transports are v1 (built); the §9 example is updated in spec v0.6.
+
+## Done 2026-11-30 - the collection filter counts what the list already fields
+
+- Owner: when building a roster with the Assembled (or any stage) filter on, a unit whose
+  assembled models are all in the list already should not be offered again.
+- `hasStage(entry, filter, modelsInList, sheet)` in `collection/collection.ts`: with a stage
+  chosen, the roster's models of that datasheet (summed `modelCount` per unit) count against the
+  stage, and the datasheet drops out once what is left cannot make a unit of its smallest priced
+  size (25 assembled, 20 in the list, sold in 10s → hidden). "All units" ignores the collection.
+- The picker stays open while adding, so the last copy disappears as soon as it is added.

@@ -74,8 +74,18 @@ export const countOf = (entry: CollectionEntry, stage: Count): number => entry[s
 /** The add-unit picker's filter: any datasheet, or only those with models at a stage (or planned). */
 export type StageFilter = 'any' | Count
 
-export const hasStage = (entry: CollectionEntry | undefined, filter: StageFilter): boolean =>
-  filter === 'any' || (entry ? countOf(entry, filter) : 0) > 0
+/**
+ * Whether a datasheet passes the add-unit filter. With a stage chosen, the
+ * models the roster already fields count against that stage, so a datasheet
+ * drops out once what is left cannot make another unit of its smallest size
+ * (owner: "if all assembled units are already in the list, don't show it").
+ */
+export const hasStage = (
+  entry: CollectionEntry | undefined,
+  filter: StageFilter,
+  modelsInList = 0,
+  sheet?: Datasheet,
+): boolean => filter === 'any' || (entry ? countOf(entry, filter) : 0) - modelsInList >= Math.max(1, startingModels(sheet))
 
 /**
  * The Collection screen's filter: rows with models at a stage (or planned), and

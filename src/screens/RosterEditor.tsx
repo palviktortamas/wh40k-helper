@@ -147,6 +147,9 @@ export function RosterEditor() {
   /** How many of each datasheet the roster holds — the picker's running count. */
   const picked = new Map<string, number>()
   for (const unit of roster.selections) picked.set(unit.entryId, (picked.get(unit.entryId) ?? 0) + 1)
+  /** Models of each datasheet the roster fields — what the collection filter counts against. */
+  const pickedModels = new Map<string, number>()
+  for (const unit of roster.selections) pickedModels.set(unit.entryId, (pickedModels.get(unit.entryId) ?? 0) + modelCount(unit))
 
   const addUnit = (entry: ResolvedEntry) => {
     update({ ...roster, selections: [...roster.selections, instantiate(entry)] })
@@ -204,6 +207,7 @@ export function RosterEditor() {
         onPick={addUnit}
         onDone={() => setPicking(false)}
         counts={picked}
+        models={pickedModels}
         total={roster.selections.length}
         catalogueName={catalogue.name}
         catalogueId={roster.catalogueId}
@@ -1054,6 +1058,7 @@ function UnitPicker({
   onPick,
   onDone,
   counts,
+  models,
   total,
   catalogueName,
   catalogueId,
@@ -1065,6 +1070,8 @@ function UnitPicker({
   onDone: () => void
   /** How many of each datasheet the roster already holds, by entry id. */
   counts: Map<string, number>
+  /** How many models of each datasheet the roster already fields, by entry id. */
+  models: Map<string, number>
   total: number
   catalogueName: string
   catalogueId: string
@@ -1098,7 +1105,7 @@ function UnitPicker({
   const shown = groupByRole(
     entries.filter(
       ({ entry, sheet }) =>
-        hasStage(owned.get(entry.id), stage) &&
+        hasStage(owned.get(entry.id), stage, models.get(entry.id) ?? 0, sheet) &&
         (!needle ||
           entry.name.toLowerCase().includes(needle) ||
           (sheet?.keywords ?? []).some((k) => k.toLowerCase().includes(needle))),
