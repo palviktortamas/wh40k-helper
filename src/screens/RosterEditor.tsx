@@ -125,7 +125,7 @@ export function RosterEditor() {
   }, [])
 
   const validation: Validation | null = useMemo(
-    () => (roster && graph ? validate(roster, graph, catalogue?.parsed.datasheets) : null),
+    () => (roster && graph ? validate(roster, graph, catalogue?.parsed.datasheets, catalogue?.parsed.detachments) : null),
     [roster, graph, catalogue],
   )
 

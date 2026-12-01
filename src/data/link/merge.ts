@@ -63,7 +63,7 @@ const sameSet = (a: string[], b: string[]) => {
  * Applies MFM data onto the BSData catalogue in place and returns what did not
  * line up. MFM wins on points and Force Dispositions; BSData keeps constraints.
  */
-export function mergeMfm(catalogue: ParsedCatalogue, mfm: MfmCatalogue): MergeReport {
+export function mergeMfm(catalogue: ParsedCatalogue, mfm: MfmCatalogue, source: SourceId = 'mfm'): MergeReport {
   const discrepancies: Discrepancy[] = []
   const unmatched: Unmatched[] = []
 
@@ -82,12 +82,12 @@ export function mergeMfm(catalogue: ParsedCatalogue, mfm: MfmCatalogue): MergeRe
     }
     usedUnits.add(key)
     matchedDatasheets++
-    applyUnit(sheet, match, discrepancies)
+    applyUnit(sheet, match, discrepancies, source)
   }
 
   for (const unit of mfm.units) {
     if (!usedUnits.has(normaliseName(unit.name)))
-      unmatched.push({ kind: 'datasheet', name: unit.name, presentIn: ['mfm'] })
+      unmatched.push({ kind: 'datasheet', name: unit.name, presentIn: [source] })
   }
 
   const mfmDetachments = new Map(mfm.detachments.map((d) => [normaliseName(d.name), d]))
@@ -103,12 +103,12 @@ export function mergeMfm(catalogue: ParsedCatalogue, mfm: MfmCatalogue): MergeRe
     }
     usedDetachments.add(key)
     matchedDetachments++
-    applyDetachment(detachment, match, discrepancies)
+    applyDetachment(detachment, match, discrepancies, source)
   }
 
   for (const detachment of mfm.detachments) {
     if (!usedDetachments.has(normaliseName(detachment.name)))
-      unmatched.push({ kind: 'detachment', name: detachment.name, presentIn: ['mfm'] })
+      unmatched.push({ kind: 'detachment', name: detachment.name, presentIn: [source] })
   }
 
   return { discrepancies, unmatched, matchedDatasheets, matchedDetachments }
@@ -118,8 +118,9 @@ function applyUnit(
   sheet: Datasheet,
   mfm: { name: string; pricing: PricingBand[]; leaderTo: string[]; supportTo: string[] },
   discrepancies: Discrepancy[],
+  source: SourceId,
 ): void {
-  sheet.sources = [...new Set([...sheet.sources, 'mfm' as SourceId])]
+  sheet.sources = [...new Set([...sheet.sources, source])]
   sheet.pricing = mfm.pricing
   if (mfm.leaderTo.length > 0) sheet.leaderTo = mfm.leaderTo
   if (mfm.supportTo.length > 0) sheet.supportTo = mfm.supportTo
@@ -141,10 +142,10 @@ function applyUnit(
       subject: sheet.name,
       field: 'points',
       values: [
-        { source: 'mfm', value: String(cheapest) },
+        { source, value: String(cheapest) },
         { source: 'bsdata', value: String(sheet.basePoints) },
       ],
-      chosen: 'mfm',
+      chosen: source,
     })
   }
 }
@@ -153,8 +154,9 @@ function applyDetachment(
   detachment: Detachment,
   mfm: Detachment,
   discrepancies: Discrepancy[],
+  source: SourceId,
 ): void {
-  detachment.sources = [...new Set([...detachment.sources, 'mfm' as SourceId])]
+  detachment.sources = [...new Set([...detachment.sources, source])]
   detachment.enhancements = mfm.enhancements
 
   if (mfm.dp !== undefined && detachment.dp !== undefined && mfm.dp !== detachment.dp) {
@@ -163,10 +165,10 @@ function applyDetachment(
       subject: detachment.name,
       field: 'detachmentPoints',
       values: [
-        { source: 'mfm', value: String(mfm.dp) },
+        { source, value: String(mfm.dp) },
         { source: 'bsdata', value: String(detachment.dp) },
       ],
-      chosen: 'mfm',
+      chosen: source,
     })
   }
   if (mfm.dp !== undefined) detachment.dp = mfm.dp
@@ -180,10 +182,10 @@ function applyDetachment(
       subject: detachment.name,
       field: 'forceDispositions',
       values: [
-        { source: 'mfm', value: mfm.forceDispositions.join(', ') },
+        { source, value: mfm.forceDispositions.join(', ') },
         { source: 'bsdata', value: detachment.forceDispositions.join(', ') },
       ],
-      chosen: 'mfm',
+      chosen: source,
     })
     detachment.forceDispositions = mfm.forceDispositions
   }

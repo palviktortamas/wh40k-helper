@@ -11,6 +11,7 @@ import {
 import type { CatalogueRecord, HealthRecord } from '@/data/db'
 import type { CatalogueSummary } from '@/data/model'
 import type { Progress } from '@/data/install'
+import { applySharedPoints, POINTS_CHANGED, updatePointsFromWahapedia } from '@/data/sharedPoints'
 import { SOURCE_HOMEPAGES, SOURCE_LABELS } from '@/data/sources'
 import {
   MISSIONS_CHANGED,
@@ -43,7 +44,7 @@ async function rosterStates(record: CatalogueRecord): Promise<RosterState[]> {
   return (await listRosters())
     .filter((r) => r.catalogueId === record.id)
     .map((r) => {
-      const v = validate(normaliseRoster(r, graph), graph, record.parsed.datasheets)
+      const v = validate(normaliseRoster(r, graph), graph, record.parsed.datasheets, record.parsed.detachments)
       return { id: r.id, name: r.name, points: v.points, errors: v.errors.length }
     })
 }
@@ -53,6 +54,13 @@ const formatDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, {
   month: 'short',
   day: 'numeric',
 })
+
+/** Where a faction's points come from, in one phrase. */
+function pointsSourceOf(record: CatalogueRecord): string {
+  if (record.versions.pointsVersion) return `Wahapedia, ${record.versions.pointsVersion.slice(0, 10)}`
+  if (record.versions.mfmVersion) return `Munitorum Field Manual ${record.versions.mfmVersion}, from the install — update to get current points`
+  return 'the catalogue only — update to get current points'
+}
 
 export function Data() {
   const [available, setAvailable] = useState<CatalogueSummary[]>([])
@@ -75,7 +83,37 @@ export function Data() {
 
   useEffect(() => {
     void refreshInstalled()
+    // Points another device fetched land here after a sync.
+    const onPoints = () => void refreshInstalled()
+    window.addEventListener(POINTS_CHANGED, onPoints)
+    return () => window.removeEventListener(POINTS_CHANGED, onPoints)
   }, [refreshInstalled])
+
+  /** Fetches the current points for every installed faction, and shows what that did to the rosters. */
+  const updatePoints = async () => {
+    setBusy('points')
+    setError(null)
+    try {
+      const before = new Map(await Promise.all(installed.map(async (r) => [r.id, await rosterStates(r)] as const)))
+      await updatePointsFromWahapedia((step) => setProgress({ step }))
+      const records = await getInstalledCatalogues()
+      for (const record of records) {
+        const after = await rosterStates(record)
+        const was = before.get(record.id) ?? []
+        const changed = after.flatMap((a) => {
+          const b = was.find((x) => x.id === a.id)
+          return b && (b.points !== a.points || b.errors !== a.errors) ? [{ before: b, after: a }] : []
+        })
+        setDiffs((d) => ({ ...d, [record.id]: { catalogueId: record.id, changed, unchanged: after.length - changed.length } }))
+      }
+      await refreshInstalled()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(null)
+      setProgress(null)
+    }
+  }
 
   const loadAvailable = async () => {
     setListing(true)
@@ -98,7 +136,9 @@ export function Data() {
       // Installed records are keyed by the catalogue's own id; the index knows file names.
       const previous = installed.find((r) => r.name === summary.name)
       const before = previous ? await rosterStates(previous) : []
-      const record = await installCatalogue(summary, setProgress)
+      let record = await installCatalogue(summary, setProgress)
+      // The download carries no shared points; put the faction on the ones the account holds.
+      if ((await applySharedPoints()) > 0) record = (await getInstalledCatalogues()).find((r) => r.id === record.id) ?? record
       if (previous) {
         const after = await rosterStates(record)
         const changed = after.flatMap((a) => {
@@ -180,8 +220,10 @@ export function Data() {
                     : ''}{' '}
                   · {record.parsed.detachments.length} detachments · BSData rev{' '}
                   {record.versions.bsdataRevision}
-                  {record.versions.mfmVersion ? ` · MFM ${record.versions.mfmVersion}` : ''}
                   {record.raw.libraries ? ` · with ${Object.keys(record.raw.libraries).length} linked ${Object.keys(record.raw.libraries).length === 1 ? 'library' : 'libraries'}` : ''}
+                </p>
+                <p className="data__meta">
+                  Points: {pointsSourceOf(record)}
                 </p>
                 {diffs[record.id] && (
                   <div className="data__diff" role="status">
@@ -241,6 +283,22 @@ export function Data() {
         </ul>
       )}
 
+      {installed.length > 0 && (
+        <>
+          <div className="data__sectionHead">
+            <h3>Points</h3>
+            <button className="data__button" disabled={busy !== null} onClick={() => void updatePoints()}>
+              {busy === 'points' ? progress?.step ?? 'Working…' : 'Update points'}
+            </button>
+          </div>
+          <p className="data__meta">
+            Unit, enhancement and detachment costs come from Wahapedia&apos;s export, fetched through your
+            server. Every device you log in on uses the same points: an update here reaches the others
+            the next time they sync.
+          </p>
+        </>
+      )}
+
       <h3>Available</h3>
       {available.length === 0 ? (
         <p>
@@ -279,7 +337,7 @@ export function Data() {
 
       <h3>Sources</h3>
       <ul className="data__sources">
-        {(['bsdata', 'mfm'] as const).map((id) => (
+        {(['bsdata', 'mfm', 'wahapedia'] as const).map((id) => (
           <li key={id}>
             <a href={SOURCE_HOMEPAGES[id]} target="_blank" rel="noreferrer">
               {SOURCE_LABELS[id]}
@@ -289,7 +347,7 @@ export function Data() {
       </ul>
       <p className="data__meta">
         Wahapedia rules text for datasheets (Phase 1b) is not imported yet; the mission deck and the
-        stratagems above come from Wahapedia through your server or a saved file.
+        stratagems and the points above come from Wahapedia through your server or a saved file.
       </p>
     </section>
   )

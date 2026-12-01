@@ -54,7 +54,7 @@ export function Play() {
     if (!roster || !catalogue) return undefined
     const graph = graphFor(catalogue)
     const normalised = normaliseRoster(roster, graph)
-    return { roster: normalised, catalogue, validation: validate(normalised, graph, catalogue.parsed.datasheets) }
+    return { roster: normalised, catalogue, validation: validate(normalised, graph, catalogue.parsed.datasheets, catalogue.parsed.detachments) }
   }, [rosterId, rosters, catalogues])
 
   const start = async () => {

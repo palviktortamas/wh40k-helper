@@ -5,7 +5,7 @@
  */
 
 import { PARSER_VERSION, parseCatalogue } from './bsdata/parse'
-import { parseMfm } from './mfm/parse'
+import { parseMfm, type MfmCatalogue } from './mfm/parse'
 import { mergeMfm, normaliseName } from './link/merge'
 import type { MergeReport } from './link/merge'
 import type { CatalogueRecord, HealthRecord } from './db'
@@ -188,6 +188,14 @@ function buildFromText(
     merge = mergeMfm(parsed, mfm)
   }
 
+  // Points from Wahapedia's export outrank the manual the mirror froze.
+  let pointsVersion: string | undefined
+  if (raw.points) {
+    const table = JSON.parse(raw.points) as MfmCatalogue
+    pointsVersion = table.version
+    merge = mergeMfm(parsed, table, 'wahapedia')
+  }
+
   return {
     record: {
       id: parsed.id,
@@ -201,6 +209,7 @@ function buildFromText(
       versions: {
         bsdataRevision: parsed.revision,
         ...(mfmVersion ? { mfmVersion } : {}),
+        ...(pointsVersion ? { pointsVersion } : {}),
       },
     },
     health: {

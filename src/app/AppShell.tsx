@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { reparseStaleCatalogues } from '@/data/worker/client'
+import { applySharedPoints } from '@/data/sharedPoints'
 import { ensureMissionDeck } from '@/missions/store'
 import { ensureStratagems } from '@/stratagems/store'
 import { requestPersistentStorage } from '@/data/persist'
@@ -9,7 +10,7 @@ import { TermsProvider } from '@/screens/Terms'
 import { Login } from '@/screens/Login'
 import { DialogHost } from './DialogHost'
 import { getSession, SESSION_CHANGED, type Session } from '@/sync/server'
-import { SAVE_STATE, saveState, startAutoSave, type SaveState } from '@/sync/engine'
+import { SAVE_STATE, saveState, startAutoSave, SYNCED, type SaveState } from '@/sync/engine'
 import './AppShell.css'
 
 const TABS = [
@@ -45,9 +46,13 @@ export function AppShell({ context }: Props) {
   // Persistent storage keeps the browser from clearing lists after a month unused.
   useEffect(() => {
     void requestPersistentStorage()
-    void reparseStaleCatalogues()
+    // The points another device fetched arrive as a synced setting; put the factions on them.
+    void reparseStaleCatalogues().then(() => applySharedPoints())
+    const onSynced = () => void applySharedPoints()
+    window.addEventListener(SYNCED, onSynced)
     void ensureMissionDeck()
     void ensureStratagems()
+    return () => window.removeEventListener(SYNCED, onSynced)
   }, [])
 
   if (session === undefined) return null

@@ -6,10 +6,10 @@
  * do not, and arrive in Phase 1b behind a user-owned proxy or file import.
  */
 
-export type SourceId = 'bsdata' | 'mfm'
+export type SourceId = 'bsdata' | 'mfm' | 'wahapedia'
 
 /** Precedence when sources disagree, per spec §4.1. Lower wins. */
-export const POINTS_PRECEDENCE: SourceId[] = ['mfm', 'bsdata']
+export const POINTS_PRECEDENCE: SourceId[] = ['wahapedia', 'mfm', 'bsdata']
 
 export const BSDATA_BRANCH = 'main'
 const BSDATA_RAW = `https://raw.githubusercontent.com/BSData/wh40k-11e/${BSDATA_BRANCH}`
@@ -29,9 +29,11 @@ export const MFM_INDEX_URL = 'https://api.github.com/repos/BSData/wh40k-11e-mfm/
 export const SOURCE_LABELS: Record<SourceId, string> = {
   bsdata: 'BSData wh40k-11e',
   mfm: 'Munitorum Field Manual mirror',
+  wahapedia: 'Wahapedia export',
 }
 
 export const SOURCE_HOMEPAGES: Record<SourceId, string> = {
   bsdata: 'https://github.com/BSData/wh40k-11e',
   mfm: 'https://github.com/BSData/wh40k-11e-mfm',
+  wahapedia: 'https://wahapedia.ru/wh40k11ed/',
 }

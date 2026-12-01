@@ -2353,3 +2353,33 @@ Answered 2026-09-13: transports are v1 (built); the §9 example is updated in sp
   hides the stat table unless the sheet has several profiles (the row already shows the strip).
 - Checked in headless Chrome at 390 px on the real Orks catalogue: a Warboss preview lists all
   sections, no console errors, no sideways page scroll.
+
+## Done 2026-12-01 - points from Wahapedia, the same on every device
+
+- Owner: "need to update where unit costs are loaded from — if I log in from different devices I
+  can have different versions." Points came with each faction's install, from the MFM mirror,
+  which is gone (BSData's 40k repos, 2026-11-24); each device kept whatever it installed.
+- `data/wahapedia/points.ts` builds a points table from Wahapedia's export (`Datasheets.csv`,
+  `Datasheets_models_cost.csv`, `Detachments.csv`, `Enhancements.csv`, `Last_update.csv`) in the
+  mirror's own shape (`MfmCatalogue`): price bands per datasheet ("YOUR 1ST TO 3RD UNITS COST"),
+  Detachment Points, Force Dispositions, enhancement costs. A size range ("6-10 models") is priced
+  at its top, wargear lines ("per Killsaw") are skipped (the mirror had them too, the app never
+  priced them). A name in several factions is taken from the faction that holds most of the book.
+  On the archive it reproduces MFM v1.6 exactly for Orks and Necrons (0 of 131 datasheets differ;
+  unpriced: Legends/Crucible only). Live test: `WH40K_WAHAPEDIA=<dir with the CSVs>` beside
+  `WH40K_FIXTURES` (`points.live.test.ts`).
+- Data → **Points → Update points** fetches the five files through the server relay, saves one
+  table per installed faction as the synced setting `points.<faction name>`
+  (`data/sharedPoints.ts`), and applies it: `raw.points` on the catalogue record, merged after the
+  MFM in `buildFromText` (`mergeMfm(…, 'wahapedia')`), `versions.pointsVersion` = the export date.
+  `applySharedPoints` runs at start, after every sync, and after an install, so another device
+  picks the table up without fetching. The card says "Points: Wahapedia, <date>" or that it is
+  still on the install's MFM; a roster before/after diff shows what the update changed.
+- Pricing fixes found on the way (`roster/pricing.ts`): a single-model datasheet (a character) had
+  no model rows, so it skipped the list and kept the catalogue's cost — now `modelsOnTable`. And
+  enhancement costs now come from the list too (`enhancementPrices(detachments)`, passed into
+  `validate` as a 4th argument), only where the catalogue marks an enhancement.
+- Walked through in headless Chrome with two devices on one account against `wrangler dev
+  --local`, the relay served from the archive with the Warboss raised to 105: device A's list went
+  1000 → 1005 with the diff shown; device B logged in, installed Orks, fetched nothing, and showed
+  "Wahapedia, 2026-11-23" and 1005.

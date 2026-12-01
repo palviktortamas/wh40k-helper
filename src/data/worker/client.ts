@@ -88,21 +88,27 @@ export async function reparseStaleCatalogues(): Promise<number> {
   let refreshed = 0
   for (const record of stale) {
     try {
-      const { record: next, health } = await request<InstallResult>(
-        { type: 'reparse', record },
-        undefined,
-        (r) => (r.type === 'install-result' ? r.result : undefined),
-      )
-      await db.transaction('rw', db.catalogues, db.health, async () => {
-        await db.catalogues.put(next)
-        await db.health.put(health)
-      })
+      await reparseAndSave(record)
       refreshed++
     } catch (error) {
       console.warn(`Could not re-parse ${record.name}:`, error)
     }
   }
   return refreshed
+}
+
+/** Re-parses a record from its raw text in the worker and saves the result. */
+export async function reparseAndSave(record: CatalogueRecord): Promise<CatalogueRecord> {
+  const { record: next, health } = await request<InstallResult>(
+    { type: 'reparse', record },
+    undefined,
+    (r) => (r.type === 'install-result' ? r.result : undefined),
+  )
+  await db.transaction('rw', db.catalogues, db.health, async () => {
+    await db.catalogues.put(next)
+    await db.health.put(health)
+  })
+  return next
 }
 
 export function getInstalledCatalogues(): Promise<CatalogueRecord[]> {

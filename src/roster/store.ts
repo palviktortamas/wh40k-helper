@@ -8,11 +8,11 @@ import type { CatalogueRecord } from '@/data/db'
 import { buildGraph, childOptions, type CatalogueGraph, type ResolvedEntry, type ResolvedGroup } from './resolve'
 import { analyseRoster, type Analysis } from './evaluate'
 import { coreChecks } from './coreChecks'
-import { withMfmPoints } from './pricing'
+import { enhancementPrices, withMfmPoints } from './pricing'
 import { bareSelection, cloneSelection, newSelectionId } from './defaults'
 import type { Roster, Selection, ValidationIssue } from './types'
 import { walkSelections } from './types'
-import type { Datasheet } from '@/data/model'
+import type { Datasheet, Detachment } from '@/data/model'
 import type { Catalogue, GameSystem } from '@/data/bsdata/schema'
 import { COST_TYPE } from '@/data/bsdata/schema'
 import { WARLORD_CATEGORY } from './vocabulary'
@@ -121,10 +121,12 @@ export function validate(
   graph: CatalogueGraph,
   /** The installed datasheets, when the caller has them (the size check reads their price list). */
   sheets: readonly Datasheet[] = [],
+  /** The installed detachments: their enhancement costs come from the price list. */
+  detachments: readonly Detachment[] = [],
 ): Validation {
   const evaluated = analyseRoster(roster, graph)
   // The price list outranks the catalogue's costs where the two differ (§4.1).
-  const priced = withMfmPoints(roster, evaluated, sheets)
+  const priced = withMfmPoints(roster, evaluated, sheets, enhancementPrices(detachments))
   const analysis: Analysis = {
     ...evaluated,
     points: priced.points,

@@ -41,10 +41,16 @@ export type CatalogueRecord = {
     catalogue: string
     gameSystem: string
     mfm?: string
+    /**
+     * The points table built from Wahapedia's export (`data/wahapedia/points.ts`),
+     * as JSON. Applied after the manual, so it wins; shared between the owner's
+     * devices through a synced setting (`data/sharedPoints.ts`).
+     */
+    points?: string
     /** Linked library catalogues by file name, when the catalogue imports any. */
     libraries?: Record<string, string>
   }
-  versions: { bsdataRevision: number; mfmVersion?: string }
+  versions: { bsdataRevision: number; mfmVersion?: string; /** Wahapedia export date of the points in use. */ pointsVersion?: string }
 }
 
 /** Cross-source check results, per spec §4.1's Data Health screen. */

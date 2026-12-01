@@ -86,4 +86,32 @@ describe('the price list wins where it disagrees with the catalogue', () => {
     expect(out.unitPoints['a']).toBe(77)
     expect(out.adjusted).toBe(false)
   })
+
+  // A single-model datasheet is itself the model: it has no model rows under it.
+  it('prices a single-model datasheet from the list', () => {
+    const hero: Selection = { id: 'h', entryId: 'e-hero', name: 'Hero', type: 'model', count: 1, selections: [] }
+    const heroSheet = { id: 'e-hero', name: 'Hero', pricing: [{ from: 1, costs: [{ models: 1, points: 90 }] }] } as unknown as Datasheet
+    const out = withMfmPoints(roster([hero]), evaluation({ h: 80 }), [heroSheet])
+    expect(out.unitPoints['h']).toBe(90)
+  })
+
+  it('charges an enhancement what the list says, not the catalogue', () => {
+    const hero: Selection = {
+      id: 'h', entryId: 'e-hero', name: 'Hero', type: 'model', count: 1,
+      selections: [{ id: 'h-e', entryId: 'x', name: 'Shiny Gubbinz (Upgrade)', type: 'upgrade', count: 1, selections: [] }],
+    }
+    const heroSheet = { id: 'e-hero', name: 'Hero', pricing: [{ from: 1, costs: [{ models: 1, points: 90 }] }] } as unknown as Datasheet
+    const prices = new Map([['shiny gubbinz', 25]])
+    const out = withMfmPoints(roster([hero]), { ...evaluation({ h: 90 + 15 }), unitEnhancementPoints: { h: 15 } }, [heroSheet], prices)
+    expect(out.unitPoints['h']).toBe(115)
+    // Without the catalogue marking an enhancement there, a same-named option is not charged.
+    const plain = withMfmPoints(roster([hero]), evaluation({ h: 90 }), [heroSheet], prices)
+    expect(plain.unitPoints['h']).toBe(90)
+  })
+
+  it('updates an enhancement on a unit the list does not price', () => {
+    const r = roster([{ ...unit('a', 'e-other', 3), selections: [...unit('a', 'e-other', 3).selections, { id: 'a-e', entryId: 'x', name: 'Shiny Gubbinz', type: 'upgrade', count: 1, selections: [] }] }])
+    const out = withMfmPoints(r, { ...evaluation({ a: 77 + 15 }), unitEnhancementPoints: { a: 15 } }, [sheet], new Map([['shiny gubbinz', 20]]))
+    expect(out.unitPoints['a']).toBe(97)
+  })
 })
