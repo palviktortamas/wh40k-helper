@@ -65,7 +65,7 @@ export type AosBundle = {
 }
 
 /** Bump when the parsed model changes: installed factions re-parse from their bundle. */
-export const AOS_PARSER_VERSION = 6
+export const AOS_PARSER_VERSION = 7
 
 /** The id an installed AoS faction goes by, beside BSData's catalogue ids. */
 export const aosCatalogueId = (factionId: string) => `aos:${factionId}`
@@ -158,7 +158,8 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 
 /** "This unit will move to Warhammer Legends on 1 June 2027." → 2027-06-01. */
 function legendsDate(notes: string): string | undefined {
-  const m = /legends on (\d{1,2}) ([a-z]+) (\d{4})/i.exec(notes)
+  // The notes sometimes space the date with non-breaking spaces ("1\u00a0June\u00a02027").
+  const m = /legends on\s+(\d{1,2})\s+([a-z]+)\s+(\d{4})/i.exec(notes.replace(/\u00a0/g, ' '))
   if (!m) return undefined
   const month = MONTHS.indexOf(m[2]!.toLowerCase())
   if (month < 0) return undefined

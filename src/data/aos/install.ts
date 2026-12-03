@@ -144,6 +144,23 @@ function recordOf(bundle: AosBundle, installedAt: number): CatalogueRecord {
   }
 }
 
+/**
+ * Whether this device must build a faction again from the account's bundle: it
+ * lacks it, the parser changed, or the bundle was saved after this device
+ * built it. An Update often brings the same export date with more read from
+ * the site (costs, commands), so the date alone does not tell.
+ */
+export function needsRebuild(
+  current: Pick<CatalogueRecord, 'installedAt' | 'aosParserVersion' | 'versions'> | undefined,
+  bundle: Pick<AosBundle, 'version'>,
+  savedAt: number | undefined,
+): boolean {
+  if (!current) return true
+  if (current.aosParserVersion !== AOS_PARSER_VERSION) return true
+  if (current.versions.pointsVersion !== bundle.version) return true
+  return savedAt !== undefined && savedAt !== current.installedAt
+}
+
 let applying: Promise<number> | undefined
 
 /**
@@ -171,7 +188,7 @@ export function applyAosFactions(): Promise<number> {
           }
           continue
         }
-        if (current && current.versions.pointsVersion === bundle.version && current.aosParserVersion === AOS_PARSER_VERSION) continue
+        if (!needsRebuild(current, bundle, row.updatedAt)) continue
         try {
           await db.catalogues.put(recordOf(bundle, row.updatedAt ?? Date.now()))
           changed++

@@ -323,3 +323,27 @@ describe('who an enhancement table is for', () => {
     expect(eligibleFor(boons, queen)).toBe(false)
   })
 })
+
+describe('units announced for Warhammer Legends', () => {
+  const retiring = sheet('Fading Dancers', { cost: 100, size: 10, aos: { reinforceable: true } })
+  retiring.legendsFrom = '2027-06-01'
+  const withRetiring: AosBook = { ...book, sheets: [...book.sheets, retiring] }
+  const regiment = (showRetiring: boolean) => {
+    const list = addRegiment({ id: 'l', name: 'T', game: 'aos', catalogueId: 'c', pointsLimit: 2000, regiments: [], auxiliary: [], enhancements: [], createdAt: 0, updatedAt: 0, builtWith: { version: '' }, ...(showRetiring ? { showRetiring: true } : {}) }, queen.id, withRetiring)
+    return regimentCandidates(list, list.regiments[0]!.id, withRetiring).map((s) => s.name)
+  }
+
+  it('are left out of the pickers unless the list asks for them', () => {
+    expect(regiment(false)).not.toContain('Fading Dancers')
+    expect(regiment(true)).toContain('Fading Dancers')
+    expect(auxiliaryCandidates(withRetiring).map((s) => s.name)).not.toContain('Fading Dancers')
+    expect(auxiliaryCandidates({ ...withRetiring, showRetiring: true }).map((s) => s.name)).toContain('Fading Dancers')
+  })
+
+  it('are still legal in a list', () => {
+    let list: AosList = { id: 'l', name: 'T', game: 'aos', catalogueId: 'c', pointsLimit: 2000, regiments: [], auxiliary: [], enhancements: [], createdAt: 0, updatedAt: 0, builtWith: { version: '' } }
+    list = addRegiment(list, queen.id, withRetiring)
+    list = addToRegiment(list, list.regiments[0]!.id, retiring.id)
+    expect(validateAosList({ ...list, generalId: list.regiments[0]!.hero.id }, withRetiring).filter((i) => i.severity === 'error')).toEqual([])
+  })
+})

@@ -256,4 +256,9 @@ describe('an Age of Sigmar faction from the export', () => {
       { id: 'core:rally up', name: 'Rally Up', kind: 'core', text: '__Effect:__ Heal.', timing: 'Any Hero Phase', phase: 'Hero Phase', value: 1, valueType: 'Command' },
     ])
   })
+
+  it('reads a Legends date spaced with non-breaking spaces', () => {
+    const spaced = { ...full, warscrolls: full.warscrolls.replace('This unit will move to Warhammer Legends on 1 June 2025.', 'This unit will move to Warhammer Legends on 1\u00a0June\u00a02025.') }
+    expect(parseAosFaction(cutBundle(spaced, 'AA')).datasheets.find((d) => d.name === 'Old Dancers')?.legendsFrom).toBe('2025-06-01')
+  })
 })

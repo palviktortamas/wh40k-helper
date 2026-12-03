@@ -569,12 +569,18 @@ function MagicTab({ options, onCast, onSummon }: { options: MagicOption[]; onCas
   if (options.length === 0) return <p className="muted">This army knows no spells or prayers. Pick lores in the list.</p>
   return (
     <>
-      {(['spell', 'prayer'] as const).map((kind) => {
-        const here = options.filter((o) => o.kind === kind)
+      {(
+        [
+          // A rule that sets up a manifestation is with the manifestations, spell or prayer.
+          ['Spells', options.filter((o) => o.kind === 'spell' && o.summons.length === 0)],
+          ['Prayers', options.filter((o) => o.kind === 'prayer' && o.summons.length === 0)],
+          ['Manifestations', options.filter((o) => o.summons.length > 0)],
+        ] as const
+      ).map(([heading, here]) => {
         if (here.length === 0) return null
         return (
-          <section key={kind}>
-            <h3 className="aosgame__group">{kind === 'spell' ? 'Spells' : 'Prayers'}</h3>
+          <section key={heading} className="aosgame__magic">
+            <h3 className="aosgame__group">{heading}</h3>
             {here.map((m) => (
               <article key={`${m.source}:${m.ability.id}`} className="ucard">
                 <details>
@@ -582,7 +588,7 @@ function MagicTab({ options, onCast, onSummon }: { options: MagicOption[]; onCas
                     <span className="rulerow__name">{m.ability.name}</span>
                     {m.ability.value !== undefined && (
                       <span className="ucard__tag">
-                        {kind === 'spell' ? 'cast' : 'chant'} {m.ability.value}
+                        {m.kind === 'spell' ? 'cast' : 'chant'} {m.ability.value}
                       </span>
                     )}
                     <span className="rulerow__who muted">

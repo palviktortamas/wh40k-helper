@@ -46,6 +46,8 @@ export type AosList = {
    * building: all of them or none) wherever a unit has one.
    */
   seasonal?: boolean
+  /** Offer units announced for Warhammer Legends but still legal (off by default). */
+  showRetiring?: boolean
   /** At most one faction terrain feature. */
   terrain?: AosUnit
   /** At most one Regiment of Renown: a fixed bundle at a fixed price (`sheetId` is the regiment's). */

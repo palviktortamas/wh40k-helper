@@ -2640,3 +2640,21 @@ buffs like enhancements."
   opened; a charged unit says so in its pills.
 - List builder: a chosen formation, lore or enhancement says its cost beside its name ("— 20 pts",
   "— free"), and a faction installed before the costs were read shows a note linking to Data.
+
+## Done 2026-12-03 - an Update that changed nothing, units moving to Legends, picker filters
+
+- **Bug (owner: "it loads Coven of Blood as free … I updated data and refreshed")**: a device
+  rebuilt an AoS faction from the account's bundle only when the export date or the parser
+  version differed. An Update that reads more from the site (costs, commands) keeps the export
+  date, and the device had already rebuilt with the new parser at start — so the new bundle was
+  never applied. `needsRebuild` (`data/aos/install.ts`, tested) also rebuilds when the bundle was
+  saved after the device built the faction (`installedAt` is the bundle's save time). The builder
+  says "free" only for a cost of 0, never for an unknown one.
+- Units announced for Legends (a future `legendsFrom`) are left out of the pickers unless the list
+  switches "Show units moving to Legends" on (`AosList.showRetiring`); they stay legal. A notes date
+  spaced with non-breaking spaces is now read (`AOS_PARSER_VERSION` 7). (40k rosters already start
+  with the data's own "Show Legends" switch off.)
+- The AoS add-unit picker filters by type (role groups) and by the Collection stage (All / Planned /
+  Bought / Assembled / Painted), counting the list's own models against the collection as the 40k
+  picker does (`hasStage`, a season's version under its regular unit).
+- Magic tab: Spells, Prayers and Manifestations (whatever sets one up, spell or prayer) apart.

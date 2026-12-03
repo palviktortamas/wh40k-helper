@@ -25,6 +25,8 @@ export type AosBook = {
   seasonal?: boolean
   /** The core rules' commands (`parsed.aos.commands`). */
   commands?: readonly Ability[]
+  /** Offer units already announced for Warhammer Legends (still legal until the date) — off unless the list says. */
+  showRetiring?: boolean
 }
 
 export const MAX_REGIMENTS = 5
@@ -148,8 +150,10 @@ export const seasonalLabels = (book: Pick<AosBook, 'sheets' | 'now'>): string[] 
  * chose — a seasonal list takes the season's version wherever there is one,
  * a regular list never does.
  */
-function available(sheet: Datasheet, book: Pick<AosBook, 'sheets' | 'now' | 'seasonal'>): boolean {
+function available(sheet: Datasheet, book: Pick<AosBook, 'sheets' | 'now' | 'seasonal' | 'showRetiring'>): boolean {
   if (!legalNow(sheet, book.now)) return false
+  // Announced for Legends and still legal: left out unless the list asks for them.
+  if (sheet.legendsFrom && !book.showRetiring) return false
   if (sheet.aos?.variantOf) return Boolean(book.seasonal)
   return !(book.seasonal && seasonalVersionOf(sheet, book))
 }
@@ -195,7 +199,7 @@ export function regimentCandidates(list: AosList, regimentId: string, book: AosB
     return sheet ? [{ unit, sheet }] : []
   })
   const { used } = seat(leader, present)
-  const chosen = { ...book, seasonal: list.seasonal ?? false }
+  const chosen = { ...book, seasonal: list.seasonal ?? false, showRetiring: list.showRetiring ?? book.showRetiring ?? false }
   return book.sheets
     .filter((s) => available(s, chosen) && !isManifestation(s) && !isTerrain(s))
     .filter((s) => {

@@ -4,7 +4,9 @@ import type { CatalogueRecord } from '@/data/db'
 import type { AosRuleGroup, Datasheet } from '@/data/model'
 import { getCatalogue } from '@/data/worker/client'
 import { getCollection } from '@/collection/store'
-import type { CollectionEntry } from '@/collection/types'
+import { COUNTS, STAGE_LABELS, type CollectionEntry } from '@/collection/types'
+import { hasStage, type StageFilter } from '@/collection/collection'
+import { groupByRole } from '@/roster/roles'
 import {
   addRegiment,
   addToRegiment,
@@ -32,6 +34,7 @@ import { StatStrip } from './StatStrip'
 import { AbilityChips, DatasheetBody } from './DatasheetBody'
 import { Marked } from './Marked'
 import { PointsLimitField } from './PointsLimitField'
+import './Datasheets.css'
 import './Rosters.css'
 import './Units.css'
 import './AosListEditor.css'
@@ -121,6 +124,15 @@ export function AosListEditor() {
     update(next)
   }
 
+  /** Models of each warscroll the list already fields, as the Collection counts them (a season's version under the regular one). */
+  const modelsInList = new Map<string, number>()
+  for (const { unit } of allUnits(list)) {
+    const s = sheet(unit.sheetId)
+    if (!s) continue
+    const size = (s.pricing?.[0]?.costs[0]?.models ?? 1) * (unit.reinforced ? 2 : 1)
+    modelsInList.set(collectedUnder(s), (modelsInList.get(collectedUnder(s)) ?? 0) + size)
+  }
+
   const regimentCap = (heroId: string) => (heroId === list.generalId ? GENERAL_REGIMENT_UNITS : REGIMENT_UNITS)
 
   return (
@@ -168,6 +180,22 @@ export function AosListEditor() {
             <span className="muted"> — wherever a unit has one, and only then</span>
           </label>
         ))}
+        {book.sheets.some((s) => s.legendsFrom && s.legendsFrom > book.now.toISOString().slice(0, 10)) && (
+          <label className="aoslist__seasonal">
+            <input
+              type="checkbox"
+              checked={Boolean(list.showRetiring)}
+              onChange={(e) => {
+                const next = { ...list }
+                if (e.target.checked) next.showRetiring = true
+                else delete next.showRetiring
+                update(next)
+              }}
+            />
+            Show units moving to Legends
+            <span className="muted"> — still legal until their date</span>
+          </label>
+        )}
       </div>
 
       {catalogue.parsed.aos?.missing && (
@@ -228,6 +256,7 @@ export function AosListEditor() {
                 title={`Add to ${hero?.name ?? 'the'} regiment`}
                 sheets={regimentCandidates(list, regiment.id, book)}
                 owned={owned}
+                models={modelsInList}
                 onPick={(s) => update(addToRegiment(list, regiment.id, s.id))}
                 onClose={() => setPicking(null)}
               />
@@ -246,6 +275,7 @@ export function AosListEditor() {
           title="Pick the hero who leads it"
           sheets={heroCandidates(book)}
           owned={owned}
+          models={modelsInList}
           closeOnPick
           onPick={(s) => {
             const next = addRegiment(list, s.id, book)
@@ -285,6 +315,7 @@ export function AosListEditor() {
           title="Add an auxiliary unit"
           sheets={auxiliaryCandidates(book)}
           owned={owned}
+          models={modelsInList}
           onPick={(s) => update({ ...list, auxiliary: [...list.auxiliary, { id: newId(), sheetId: s.id }] })}
           onClose={() => setPicking(null)}
         />
@@ -351,7 +382,7 @@ export function AosListEditor() {
           <div key={table.table} className="aoslist__enhancement">
             <p className="aoslist__tableName">
               {table.table}
-              {chosen && <span className="aoslist__cost"> — {chosen.points ? `${chosen.points} pts` : 'free'}</span>}
+              {chosen?.points !== undefined && <span className="aoslist__cost"> — {chosen.points ? `${chosen.points} pts` : 'free'}</span>}
               {table.description && <span className="muted aoslist__who"> {table.description}</span>}
             </p>
             <div className="aoslist__pair">
@@ -490,6 +521,7 @@ function SheetPicker({
   title,
   sheets,
   owned,
+  models,
   onPick,
   onClose,
   closeOnPick = false,
@@ -497,14 +529,26 @@ function SheetPicker({
   title: string
   sheets: readonly Datasheet[]
   owned: Map<string, CollectionEntry>
+  /** Models of each warscroll the list already fields, which the collection filter counts against. */
+  models: Map<string, number>
   onPick: (sheet: Datasheet) => void
   onClose: () => void
   closeOnPick?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
+  /** A role group's id from `groupByRole`, or 'all'. */
+  const [role, setRole] = useState('all')
+  /** Only warscrolls the Collection has at a stage, with models left over after the list. */
+  const [stage, setStage] = useState<StageFilter>('any')
   const needle = query.trim().toLowerCase()
-  const shown = sheets.filter((s) => !needle || s.name.toLowerCase().includes(needle) || s.keywords.some((k) => k.toLowerCase().includes(needle)))
+  const groups = groupByRole(sheets, (s) => s.role)
+  const shown = sheets.filter(
+    (s) =>
+      (!needle || s.name.toLowerCase().includes(needle) || s.keywords.some((k) => k.toLowerCase().includes(needle))) &&
+      (role === 'all' || groups.find((g) => g.id === role)?.items.includes(s)) &&
+      hasStage(owned.get(collectedUnder(s)), stage, models.get(collectedUnder(s)) ?? 0, s),
+  )
   return (
     <div className="aoslist__picker">
       <div className="aoslist__pickerHead">
@@ -514,7 +558,33 @@ function SheetPicker({
         </button>
       </div>
       <input className="sheets__search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search units" />
-      {shown.length === 0 && <p className="muted">Nothing here can be added.</p>}
+      {groups.length > 1 && (
+        <div className="sheets__roles" role="group" aria-label="Filter by type">
+          <button className={`sheets__role${role === 'all' ? ' sheets__role--on' : ''}`} aria-pressed={role === 'all'} onClick={() => setRole('all')}>
+            All
+          </button>
+          {groups.map((g) => (
+            <button
+              key={g.id}
+              className={`sheets__role role--${g.key}${role === g.id ? ' sheets__role--on' : ''}`}
+              aria-pressed={role === g.id}
+              onClick={() => setRole(role === g.id ? 'all' : g.id)}
+            >
+              <span className="role-tag">{g.heading}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {owned.size > 0 && (
+        <div className="sheets__roles" role="group" aria-label="Filter by your collection">
+          {(['any', ...COUNTS] as const).map((st) => (
+            <button key={st} className={`sheets__role${stage === st ? ' sheets__role--on' : ''}`} aria-pressed={stage === st} onClick={() => setStage(st)}>
+              {st === 'any' ? 'All units' : STAGE_LABELS[st]}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.length === 0 && <p className="muted">{stage === 'any' && role === 'all' && !needle ? 'Nothing here can be added.' : 'Nothing matches these filters.'}</p>}
       <ul className="picker__list">
         {shown.map((s) => {
           const own = ownedLabel(owned.get(collectedUnder(s)))
@@ -566,7 +636,7 @@ function GroupChoice({ label, groups, value, onChange }: { label: string; groups
       <label>
         <span>
           {label}
-          {chosen && <span className="aoslist__cost"> — {chosen.points ? `${chosen.points} pts` : 'free'}</span>}
+          {chosen?.points !== undefined && <span className="aoslist__cost"> — {chosen.points ? `${chosen.points} pts` : 'free'}</span>}
         </span>
         <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           <option value="">None</option>
