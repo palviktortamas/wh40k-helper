@@ -36,6 +36,8 @@ export type CatalogueRecord = {
   parsed: ParsedCatalogue
   /** `PARSER_VERSION` that produced `parsed`; older records are re-parsed from `raw` at app start. */
   parserVersion?: number
+  /** Age of Sigmar: `AOS_PARSER_VERSION` that built `parsed` from the faction's shared bundle. */
+  aosParserVersion?: number
   /** Source file text, kept verbatim for re-parsing. */
   raw: {
     catalogue: string

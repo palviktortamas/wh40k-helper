@@ -12,6 +12,7 @@ import type { CatalogueRecord, HealthRecord } from '@/data/db'
 import type { CatalogueSummary } from '@/data/model'
 import type { Progress } from '@/data/install'
 import { applySharedPoints, POINTS_CHANGED, updatePointsFromWahapedia } from '@/data/sharedPoints'
+import { AOS_FACTIONS_CHANGED, fetchAosFactions, installAosFaction, removeAosFaction } from '@/data/aos/install'
 import { SOURCE_HOMEPAGES, SOURCE_LABELS } from '@/data/sources'
 import {
   MISSIONS_CHANGED,
@@ -40,6 +41,8 @@ type RosterState = { id: string; name: string; points: number; errors: number }
 type UpdateDiff = { catalogueId: string; changed: { before: RosterState; after: RosterState }[]; unchanged: number }
 
 async function rosterStates(record: CatalogueRecord): Promise<RosterState[]> {
+  // The BSData validator knows 40k lists only.
+  if (record.parsed.game === 'aos') return []
   const graph = graphFor(record)
   return (await listRosters())
     .filter((r) => r.catalogueId === record.id)
@@ -86,8 +89,42 @@ export function Data() {
     // Points another device fetched land here after a sync.
     const onPoints = () => void refreshInstalled()
     window.addEventListener(POINTS_CHANGED, onPoints)
-    return () => window.removeEventListener(POINTS_CHANGED, onPoints)
+    window.addEventListener(AOS_FACTIONS_CHANGED, onPoints)
+    return () => {
+      window.removeEventListener(POINTS_CHANGED, onPoints)
+      window.removeEventListener(AOS_FACTIONS_CHANGED, onPoints)
+    }
   }, [refreshInstalled])
+
+  const [aosFactions, setAosFactions] = useState<{ id: string; name: string }[]>([])
+
+  const loadAos = async () => {
+    setBusy('aos-list')
+    setError(null)
+    try {
+      setAosFactions(await fetchAosFactions())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** Installs or updates an Age of Sigmar faction; the other devices get it with their next save. */
+  const installAos = async (factionId: string, name: string) => {
+    const id = `aos:${factionId}`
+    setBusy(id)
+    setError(null)
+    try {
+      await installAosFaction(factionId, (step) => setProgress({ step }))
+      await refreshInstalled()
+    } catch (e) {
+      setError(`${name}: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setBusy(null)
+      setProgress(null)
+    }
+  }
 
   /** Fetches the current points for every installed faction, and shows what that did to the rosters. */
   const updatePoints = async () => {
@@ -173,7 +210,9 @@ export function Data() {
       }))
     )
       return
-    await removeCatalogue(record.id)
+    // An Age of Sigmar faction is shared by the account, so it goes from every device.
+    if (record.parsed.game === 'aos') await removeAosFaction(record.id.replace(/^aos:/, ''))
+    else await removeCatalogue(record.id)
     await refreshInstalled()
   }
 
@@ -213,6 +252,14 @@ export function Data() {
                   <strong>{record.name}</strong>
                   <span className="data__meta">{formatDate(record.installedAt)}</span>
                 </div>
+                {record.parsed.game === 'aos' ? (
+                  <p className="data__meta">
+                    Age of Sigmar · {record.parsed.datasheets.length} warscrolls ·{' '}
+                    {record.parsed.aos?.ruleGroups.length ?? 0} groups of faction rules · Wahapedia,{' '}
+                    {(record.versions.pointsVersion ?? '').slice(0, 10)} · the same on every device you log in on
+                  </p>
+                ) : (
+                <>
                 <p className="data__meta">
                   {record.parsed.datasheets.filter((d) => !d.library).length} datasheets
                   {record.parsed.datasheets.some((d) => d.library)
@@ -225,6 +272,8 @@ export function Data() {
                 <p className="data__meta">
                   Points: {pointsSourceOf(record)}
                 </p>
+                </>
+                )}
                 {diffs[record.id] && (
                   <div className="data__diff" role="status">
                     {diffs[record.id]!.changed.length === 0 ? (
@@ -268,11 +317,21 @@ export function Data() {
                 )}
                 <div className="data__actions">
                   <Link className="data__button tap" to={`/datasheets/${encodeURIComponent(record.id)}`}>
-                    Browse datasheets
+                    {record.parsed.game === 'aos' ? 'Browse warscrolls' : 'Browse datasheets'}
                   </Link>
-                  <Link className="data__button data__button--quiet tap" to={`/health/${encodeURIComponent(record.id)}`}>
-                    Data health
-                  </Link>
+                  {record.parsed.game === 'aos' ? (
+                    <button
+                      className="data__button data__button--quiet"
+                      disabled={busy !== null}
+                      onClick={() => void installAos(record.id.replace(/^aos:/, ''), record.name)}
+                    >
+                      {busy === record.id ? (progress?.step ?? 'Working…') : 'Update'}
+                    </button>
+                  ) : (
+                    <Link className="data__button data__button--quiet tap" to={`/health/${encodeURIComponent(record.id)}`}>
+                      Data health
+                    </Link>
+                  )}
                   <button className="data__button data__button--quiet" onClick={() => void remove(record)}>
                     Remove
                   </button>
@@ -283,7 +342,7 @@ export function Data() {
         </ul>
       )}
 
-      {installed.length > 0 && (
+      {installed.some((r) => r.parsed.game !== 'aos') && (
         <>
           <div className="data__sectionHead">
             <h3>Points</h3>
@@ -329,6 +388,35 @@ export function Data() {
               )}
             </li>
           ))}
+        </ul>
+      )}
+
+      <h3>Age of Sigmar</h3>
+      <p className="data__meta">
+        Factions for Age of Sigmar (4th edition) come from Wahapedia&apos;s export through your server,
+        with their points and rules. One install reaches every device you log in on.
+      </p>
+      {aosFactions.length === 0 ? (
+        <p>
+          <button className="data__button" onClick={() => void loadAos()} disabled={busy !== null}>
+            {busy === 'aos-list' ? 'Checking…' : 'Check for Age of Sigmar factions'}
+          </button>
+        </p>
+      ) : (
+        <ul className="data__list">
+          {aosFactions.map((f) => {
+            const id = `aos:${f.id}`
+            return (
+              <li key={f.id} className="data__card data__card--tight">
+                <div className="data__cardHead">
+                  <span>{f.name}</span>
+                  <button className="data__button" onClick={() => void installAos(f.id, f.name)} disabled={busy !== null}>
+                    {busy === id ? (progress?.step ?? 'Working…') : installed.some((r) => r.id === id) ? 'Update' : 'Install'}
+                  </button>
+                </div>
+              </li>
+            )
+          })}
         </ul>
       )}
 

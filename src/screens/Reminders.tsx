@@ -26,7 +26,9 @@ export function Reminders() {
   const [query, setQuery] = useState('')
 
   useEffect(() => {
-    void db.catalogues.toArray().then((rows) => {
+    void db.catalogues.toArray().then((all) => {
+      // The reminder rules are 40k's (`reminders/`); AoS factions are not offered here.
+      const rows = all.filter((c) => c.parsed.game !== 'aos')
       setCatalogues(rows)
       setCatalogueId((id) => id || rows[0]?.id || '')
     })

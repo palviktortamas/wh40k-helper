@@ -84,7 +84,8 @@ export async function installCatalogue(
  * returns how many were refreshed. Failures leave the old record in place.
  */
 export async function reparseStaleCatalogues(): Promise<number> {
-  const stale = (await db.catalogues.toArray()).filter((r) => r.parserVersion !== PARSER_VERSION)
+  // Age of Sigmar factions have no BSData text; they rebuild from their bundle (`aos/install.ts`).
+  const stale = (await db.catalogues.toArray()).filter((r) => r.parsed.game !== 'aos' && r.parserVersion !== PARSER_VERSION)
   let refreshed = 0
   for (const record of stale) {
     try {

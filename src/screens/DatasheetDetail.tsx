@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { getCatalogue } from '@/data/worker/client'
 import type { CatalogueRecord } from '@/data/db'
 import { DatasheetBody } from './DatasheetBody'
+import { gameOf } from '@/data/games'
 import './Datasheets.css'
 
 export function DatasheetDetail() {
@@ -30,7 +31,7 @@ export function DatasheetDetail() {
         {/* The capacity is a sentence, not a subtitle — it reads in the ability list. */}
       </p>
 
-      <DatasheetBody sheet={sheet} />
+      <DatasheetBody sheet={sheet} game={gameOf(record.parsed)} />
     </article>
   )
 }

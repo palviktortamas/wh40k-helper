@@ -76,6 +76,19 @@ export type Ability = {
    * any attached character. Absent: attachment makes no difference.
    */
   onlyWithAttached?: string[]
+  /** Age of Sigmar: when it is used, as the warscroll prints it ("Once Per Turn (Army), Your Hero Phase"). */
+  timing?: string
+  /** Age of Sigmar: the phase it belongs to ("Hero Phase", "Combat Phase", "Start of Turn"). */
+  phase?: string
+  /** Age of Sigmar: the ability's colour band — Offensive, Defensive, Movement, Special… */
+  effectType?: string
+  /** Age of Sigmar: the ability's own keywords (Spell, Prayer, Exalted, Summon…). */
+  keywords?: string[]
+  /** Age of Sigmar: a Reaction, used in answer to something declared. */
+  reaction?: boolean
+  /** Age of Sigmar: casting or chanting value, or a command's cost. */
+  value?: number
+  valueType?: string
 }
 
 /**
@@ -138,6 +151,12 @@ export type Datasheet = {
   /** Kept faithfully for the Phase 2 constraint evaluator — never lossy. */
   constraints: Constraint[]
   sources: SourceId[]
+  /** Age of Sigmar: the date (YYYY-MM-DD) the unit goes to Warhammer Legends (`isLegends`). */
+  legendsFrom?: string
+  /** Age of Sigmar: who may join this hero's regiment, as the warscroll prints it. */
+  regimentOptions?: string
+  /** Age of Sigmar: the warscroll's notes ("This unit cannot be reinforced."). */
+  notes?: string
 }
 
 export type Enhancement = {
@@ -181,6 +200,21 @@ export type ParsedCatalogue = {
   enhancements?: Ability[]
   /** Constructs the parser met but does not yet model, for the Data Health screen. */
   unsupported: string[]
+  /** Which game the faction is for; absent means Warhammer 40,000 (BSData). */
+  game?: GameId
+  /** Age of Sigmar: the export's date and the faction's rules, grouped as the source files them. */
+  aos?: { version: string; ruleGroups: AosRuleGroup[] }
+}
+
+export type GameId = '40k' | 'aos'
+
+/** A group of faction rules: "Battle Traits", a battle formation, a spell lore, an army of renown's part. */
+export type AosRuleGroup = {
+  /** What kind of group: Battle Traits, Battle Formations, Spell Lore, Prayer Lore, Heroic Traits… */
+  type: string
+  /** Its own name: the formation's, the lore's ("Lore of Shadows"). */
+  name: string
+  abilities: Ability[]
 }
 
 export type CatalogueSummary = {

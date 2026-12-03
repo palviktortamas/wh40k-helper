@@ -12,6 +12,7 @@ import type { CatalogueGraph } from './resolve'
 export type RoleKey =
   | 'epic-hero'
   | 'character'
+  | 'hero'
   | 'battleline'
   | 'infantry'
   | 'mounted'
@@ -28,6 +29,7 @@ export type RoleKey =
 export const ROLE_ORDER: readonly RoleKey[] = [
   'epic-hero',
   'character',
+  'hero',
   'battleline',
   'infantry',
   'mounted',
@@ -44,6 +46,7 @@ export const ROLE_ORDER: readonly RoleKey[] = [
 const HEADINGS: Record<RoleKey, string> = {
   'epic-hero': 'Epic Heroes',
   character: 'Characters',
+  hero: 'Heroes',
   battleline: 'Battleline',
   infantry: 'Infantry',
   mounted: 'Mounted',
@@ -61,6 +64,8 @@ export function roleKey(role: string | undefined): RoleKey {
   const r = (role ?? '').toLowerCase()
   if (r.includes('epic hero')) return 'epic-hero'
   if (r.includes('character')) return 'character'
+  // Age of Sigmar's word for it (data/aos/parse.ts files every hero under it).
+  if (r === 'hero') return 'hero'
   if (r.includes('battleline')) return 'battleline'
   if (r.includes('transport')) return 'transport'
   if (r.includes('infantry')) return 'infantry'

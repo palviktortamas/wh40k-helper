@@ -40,7 +40,7 @@ export function applySharedPoints(): Promise<number> {
   applying ??= (async () => {
     let changed = 0
     try {
-      for (const record of await getInstalledCatalogues()) {
+      for (const record of (await getInstalledCatalogues()).filter((r) => r.parsed.game !== 'aos')) {
         const shared = await getSharedPoints(record.name)
         if (!shared) continue
         const text = JSON.stringify(shared.table)
@@ -69,7 +69,8 @@ export const POINTS_CHANGED = 'wh40k:points-changed'
  * faction, saves it (which shares it) and applies it here. Returns the export's date.
  */
 export async function updatePointsFromWahapedia(onStep?: (step: string) => void): Promise<string> {
-  const installed = await getInstalledCatalogues()
+  // Age of Sigmar factions come with their points (`aos/install.ts`).
+  const installed = (await getInstalledCatalogues()).filter((r) => r.parsed.game !== 'aos')
   if (installed.length === 0) throw new Error('Install a faction first.')
   const files = {} as WahapediaPointsFiles
   for (const [key, file] of Object.entries(POINTS_FILES) as [keyof WahapediaPointsFiles, string][]) {

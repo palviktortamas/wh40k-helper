@@ -76,7 +76,11 @@ records automatically (`sync/engine.ts`, `sync/records.ts`), and relays Wahapedi
 The gist sync and the passphrase relay of the same day are gone. Price-list points
 keep an enhancement's cost on top (`unitEnhancementPoints`). **2026-12-01:** points come from **Wahapedia's export** (Data → Points → Update
 points, through the server relay); the table is a synced setting `points.<faction>`, so every device
-of the account uses the same points (`data/wahapedia/points.ts`, `data/sharedPoints.ts`). Still open: a real game to tune the reminder defaults, and which factions come next. Leftovers are in the journal's "Next". `PARSER_VERSION` in `src/data/bsdata/parse.ts` must
+of the account uses the same points (`data/wahapedia/points.ts`, `data/sharedPoints.ts`). **2026-12-03:**
+**Age of Sigmar** stage 1 (of 3: browse+collect, list builder, play with buffs): AoS factions come
+from Wahapedia's AoS export (`data/aos/`), shared to every device as the synced setting
+`aos.faction.<id>`; a warscroll is a `Datasheet` with `parsed.game === 'aos'`, labelled through
+`data/games.ts`. 40k-only screens (rosters, reminders, BSData reparse, the points update) skip AoS. Still open: a real game to tune the reminder defaults, and which factions come next. Leftovers are in the journal's "Next". `PARSER_VERSION` in `src/data/bsdata/parse.ts` must
 be bumped whenever the parsed model changes — installed catalogues re-parse themselves from stored
 raw text at start. Real-catalogue tests: `WH40K_FIXTURES=<dir>` with `gs.json` plus either one
 faction flat (catalogue `.json`, its `.yaml`, libraries as `lib-*.json`) or a subdirectory per

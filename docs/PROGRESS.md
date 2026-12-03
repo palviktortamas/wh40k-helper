@@ -2383,3 +2383,63 @@ Answered 2026-09-13: transports are v1 (built); the §9 example is updated in sp
   --local`, the relay served from the archive with the Warboss raised to 105: device A's list went
   1000 → 1005 with the diff shown; device B logged in, installed Orks, fetched nothing, and showed
   "Wahapedia, 2026-11-23" and 1005.
+
+## Done 2026-12-03 - Age of Sigmar, stage 1: factions, warscrolls, collection
+
+Owner: "It should support Age of Sigmar too, so I can build a Daughters of Khaine army in it, and
+play in it, and collect units too. … really important to be able to set what buffs are active and
+on what unit." Owner's choices (asked): **matched play, 2000 pts** (not Spearhead, not Armies of
+Renown for now); order **browse + collect → list builder → play with buffs**; buffs **change the
+unit's numbers** at the table and lapse by their own words (like 40k's `inEffect`).
+
+- **Source:** BSData has no AoS repo. Wahapedia's AoS 4th export is live
+  (`https://wahapedia.ru/aos4/<File>.csv`, spec: `/aos4/Export%20Data%20Specs.xlsx`): Factions,
+  Warscrolls (Move/Save/Control/Health/Ward/UnitSize/Cost, regiment_options, notes), abilities with
+  `condition` (timing), `ability_phase`, `ability_type`, `is_reaction`, keywords, casting/chanting
+  value; weapons (Rng Atk Hit Wnd Rnd Dmg + abilities); keywords; Faction_abilities (battle traits,
+  formations, lores, heroic traits, artefacts, armies of renown, spearheads, by type/subtype).
+- **The export cuts every description at 1024 chars of HTML** (94 warscroll abilities, 208 faction
+  rules across all factions — e.g. the blessings table). `data/aos/fullText.ts` reads the site's own
+  pages (faction page for faction rules, a warscroll's `link` page for its abilities — same
+  `abBody` blocks), only those with a cut text, and keeps the whole HTML by name in the bundle.
+  What cannot be completed ends with "… (cut short in the export)".
+- `data/aos/parse.ts`: `cutBundle` (one faction's rows, export format kept) → `parseAosFaction` →
+  a `ParsedCatalogue` with `game: 'aos'`. A warscroll is a `Datasheet`: Move→`m`, Save→`sv`,
+  Control→`oc`, Health→`w`, Ward→`invSv`; weapon Hit/Wnd/Rnd→`skill`/`s`/`ap`. Labels per game in
+  `data/games.ts` (StatStrip, WeaponTable, DatasheetBody take `game`). Points: UnitSize at Cost,
+  plus a reinforced size at double unless `no_reinforced`. `legendsFrom` from the notes' date;
+  `isLegends` hides them. Heroes get role `Hero` (new role key `hero`, "Heroes"). Virtual rows
+  and Regiment of Renown rows are skipped (builder stage). Faction rules →
+  `parsed.aos.ruleGroups` (type, name, abilities with timing/value). Multi-span keywords
+  ("DAUGHTERS OF KHAINE" in three spans of three classes) are merged. `AOS_PARSER_VERSION` 1.
+- `data/aos/install.ts`: Data → **Age of Sigmar → Check → Install** fetches 7 CSVs + the pages
+  through the relay, saves the bundle as the synced setting `aos.faction.<id>` (~190 KB for
+  Daughters of Khaine; server allows 2 MB a record) and `applyAosFactions` builds the catalogue
+  record (start, every sync, after install). Other devices never download: same version
+  everywhere. Remove empties the setting (removes everywhere). BSData reparse and the 40k points
+  update skip `game === 'aos'`; 40k rosters and reminder settings don't offer AoS factions.
+- Browser: warscroll list with AoS stat strip, faction rules folded by type, ability chips (timing,
+  Reaction, casting/chanting value, keywords), regiment options, notes. Collection works unchanged
+  (points from the same pricing shape); the faction picker says "(Age of Sigmar)".
+- Live test: `WH40K_AOS=<dir with the export CSVs>` parses **every** faction (`parse.live.test.ts`).
+- Walked through in headless Chrome, two devices, local `wrangler dev`, relay served from the
+  2026-12-03 download: A installed (13 relay fetches, 18 texts completed), browsed (7 blessings
+  whole, Crown of Serpents whole), added a unit to the Collection; B logged in and had the faction
+  and the collection row with **no** download.
+
+### Next (AoS)
+- **Stage 2 — list builder:** regiments (a hero + up to 3 units by `regimentOptions`; Coven
+  Matriarch, "(required)" companions like a monster that comes with its rider), the General,
+  heroic trait + artefact (enhancements), battle formation, spell / prayer / manifestation lore,
+  reinforced units, Regiments of Renown (`Warscrolls_RoRfactions.csv`, not yet fetched), points
+  limit 2000, unit caps. Separate model from the BSData roster (no option tree in the export).
+- **Stage 3 — play:** AoS turn (start of turn, hero, movement, shooting, charge, combat, end),
+  priority roll, command points; per-unit **buff toggles** read from the rule text: +1 hit/wound,
+  Rend +X, Attacks +X, Move +X", WARD (X+), Crit (Auto-wound / 2 Hits / Mortal), Charge (+1
+  Damage), save +1, ignore negative save modifiers, STRIKE-FIRST/LAST; durations "for the rest of
+  the turn" / "until the start of your next turn" / "for the rest of the battle"; army-wide states
+  that stack (a faction's blessings, with a use count some warscrolls read); chant/cast results
+  with thresholds ("if the chanting roll was 7+") picked when applied; one marked hero
+  ("anointed"); counters on a unit (tokens). The owner asked to go through every Daughters of
+  Khaine unit one by one — the inventory was done from the export on 2026-12-03 (regenerate it
+  from the data; no names here).

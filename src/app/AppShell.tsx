@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { reparseStaleCatalogues } from '@/data/worker/client'
 import { applySharedPoints } from '@/data/sharedPoints'
+import { applyAosFactions } from '@/data/aos/install'
 import { ensureMissionDeck } from '@/missions/store'
 import { ensureStratagems } from '@/stratagems/store'
 import { requestPersistentStorage } from '@/data/persist'
@@ -47,8 +48,9 @@ export function AppShell({ context }: Props) {
   useEffect(() => {
     void requestPersistentStorage()
     // The points another device fetched arrive as a synced setting; put the factions on them.
-    void reparseStaleCatalogues().then(() => applySharedPoints())
-    const onSynced = () => void applySharedPoints()
+    // Age of Sigmar factions arrive as a synced setting too, and are built here.
+    void reparseStaleCatalogues().then(() => Promise.all([applySharedPoints(), applyAosFactions()]))
+    const onSynced = () => void Promise.all([applySharedPoints(), applyAosFactions()])
     window.addEventListener(SYNCED, onSynced)
     void ensureMissionDeck()
     void ensureStratagems()

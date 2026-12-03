@@ -39,7 +39,8 @@ export function Rosters() {
 
   const refresh = useCallback(async () => {
     setRosters(await listRosters())
-    const installed = await getInstalledCatalogues()
+    // Age of Sigmar lists come with the AoS list builder; until then, 40k factions only.
+    const installed = (await getInstalledCatalogues()).filter((c) => c.parsed.game !== 'aos')
     setCatalogues(installed)
     setCatalogueId((current) => current || (installed[0]?.id ?? ''))
   }, [])

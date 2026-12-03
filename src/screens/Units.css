@@ -99,7 +99,8 @@
 .role--epic-hero {
   --role: var(--role-epic-hero);
 }
-.role--character {
+.role--character,
+.role--hero {
   --role: var(--role-character);
 }
 .role--battleline {

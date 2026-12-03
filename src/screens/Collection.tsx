@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getInstalledCatalogues } from '@/data/worker/client'
+import { isLegends } from '@/data/aos/parse'
 import { getSetting, setSetting, type CatalogueRecord } from '@/data/db'
 import type { Datasheet } from '@/data/model'
 import { groupByRole } from '@/roster/roles'
@@ -92,7 +93,7 @@ export function Collection() {
   const needle = query.trim().toLowerCase()
   const matches = needle
     ? (record.parsed.datasheets ?? [])
-        .filter((s) => !owned.has(s.id) && s.name.toLowerCase().includes(needle))
+        .filter((s) => !owned.has(s.id) && !isLegends(s) && s.name.toLowerCase().includes(needle))
         .sort((a, b) => a.name.localeCompare(b.name))
         .slice(0, 20)
     : []
@@ -113,6 +114,7 @@ export function Collection() {
             {catalogues.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
+                {c.parsed.game === 'aos' ? ' (Age of Sigmar)' : ''}
               </option>
             ))}
           </select>

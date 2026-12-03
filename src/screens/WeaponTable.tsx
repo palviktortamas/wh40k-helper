@@ -2,6 +2,8 @@ import { groupModes, type WeaponRow } from '@/play/weapons'
 import { grantsFor, type WeaponGrant } from '@/play/grants'
 import { appliesToWeapon, applyMod, modsFor, skillMods, type StatMod } from '@/play/mods'
 import { ModList, modLabel } from './StatStrip'
+import type { GameId } from '@/data/model'
+import { WEAPON_LABELS } from '@/data/games'
 import './Datasheets.css'
 
 /**
@@ -47,7 +49,10 @@ export function WeaponTable({
   mods = [],
   used,
   onToggleUsed,
+  game = '40k',
 }: {
+  /** Which game's column names the table wears (`data/games.ts`). */
+  game?: GameId
   title: string
   rows: WeaponRow[]
   showCount?: boolean
@@ -64,7 +69,9 @@ export function WeaponTable({
 }) {
   if (rows.length === 0) return null
   const kind = rows[0]!.profile.kind
+  // The rules' own name for the skill column (`play/mods`), whatever it is labelled.
   const skillLabel = kind === 'ranged' ? 'BS' : 'WS'
+  const labels = WEAPON_LABELS[game]
   // One ability, however many rules grant it: a live grant wins over a
   // conditional one, so a weapon never carries the same ability twice.
   const here: WeaponGrant[] = []
@@ -92,12 +99,12 @@ export function WeaponTable({
             <tr>
               {showCount && <th scope="col">#</th>}
               <th scope="col">Weapon</th>
-              <th scope="col">Range</th>
-              <th scope="col">A</th>
-              <th scope="col">{skillLabel}</th>
-              <th scope="col">S</th>
-              <th scope="col">AP</th>
-              <th scope="col">D</th>
+              <th scope="col">{labels.range}</th>
+              <th scope="col">{labels.a}</th>
+              <th scope="col">{labels.skill(kind)}</th>
+              <th scope="col">{labels.s}</th>
+              <th scope="col">{labels.ap}</th>
+              <th scope="col">{labels.d}</th>
             </tr>
           </thead>
           {groups.map((weapon) => {

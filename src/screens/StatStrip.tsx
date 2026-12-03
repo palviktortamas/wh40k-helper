@@ -1,15 +1,8 @@
-import type { UnitStats } from '@/data/model'
+import type { GameId, UnitStats } from '@/data/model'
+import { SPECIAL_SAVE_LABEL, STAT_COLUMNS } from '@/data/games'
 import { applyMod, isLive, modsFor, type Applied, type StatMod } from '@/play/mods'
 import './Units.css'
 
-const COLUMNS = [
-  ['m', 'M', 'M'],
-  ['t', 'T', 'T'],
-  ['sv', 'Sv', 'SV'],
-  ['w', 'W', 'W'],
-  ['ld', 'Ld', 'LD'],
-  ['oc', 'OC', 'OC'],
-] as const
 
 /**
  * How a change reads. Most are "SV 4+"; a modifier to a roll is not a
@@ -96,7 +89,10 @@ export function StatStrip({
   wounds,
   firstOnly = false,
   mods = [],
+  game = '40k',
 }: {
+  /** Which game's labels the line wears (`data/games.ts`). */
+  game?: GameId
   stats: readonly UnitStats[]
   size?: 'compact' | 'large'
   wounds?: { current: number; total: number }
@@ -122,7 +118,7 @@ export function StatStrip({
                 </span>
               )}
               <span className="statstrip__cells">
-                {COLUMNS.map(([key, label, stat]) => {
+                {STAT_COLUMNS[game].map(([key, label, stat]) => {
                   const liveWounds = key === 'w' && wounds && stats.length === 1
                   return (
                     <Cell
@@ -137,7 +133,7 @@ export function StatStrip({
                 {/* An invulnerable save cell appears when the unit has one, or
                     when a rule in force has given it one — never for a save it
                     would only have under a condition. */}
-                {(line.invSv || invMods.some(isLive)) && <Cell label="Inv" applied={inv} inv />}
+                {(line.invSv || invMods.some(isLive)) && <Cell label={SPECIAL_SAVE_LABEL[game]} applied={inv} inv />}
               </span>
             </div>
           )
