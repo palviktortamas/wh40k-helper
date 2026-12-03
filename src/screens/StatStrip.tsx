@@ -12,7 +12,8 @@ import './Units.css'
 export function modLabel(mod: StatMod): string {
   if (mod.stat === 'HIT' || mod.stat === 'WOUND')
     return `${mod.value} to ${mod.stat.toLowerCase()}${weaponLabel(mod)}`
-  return `${mod.stat === 'INVSV' ? 'Inv' : mod.stat} ${mod.value}${weaponLabel(mod)}`
+  const names: Record<string, string> = { INVSV: 'Inv', RND: 'Rend', WND: 'Wound' }
+  return `${names[mod.stat] ?? mod.stat} ${mod.value}${weaponLabel(mod)}`
 }
 
 /** "for [PSYCHIC] weapons", "for Scavenged Shivs": who a filtered change is for. */

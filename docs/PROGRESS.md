@@ -2492,3 +2492,59 @@ underspend by 50+ = +1 CP in round 1 (shown as info). Battle tactic cards are no
   Morathi-Khaine (Shadow Queen added at 0; "must be your general" until made general), Melusai
   regiment, two auxiliaries (+20), lores, terrain, Khinerai Death Flight; over the limit flagged;
   enhancements offered only on non-unique heroes. 390 px: no sideways scroll.
+
+## Done 2026-12-03 - Age of Sigmar, stage 3: playing with buffs
+
+Owner's priority: "really important to be able to set what buffs are active and on what unit".
+Owner's choice: a buff **changes the unit's numbers** and ends by its own words.
+
+- `aos/effects.ts` `readEffects(ability)` reads AoS 4th wording into the 40k `StatMod`s / weapon
+  grants / notes: +/-N to hit or wound rolls for the unit's (combat|shooting) attacks; incoming
+  ("attacks that target…") as notes, including the aura form ("…friendly units within 12\" of it");
+  Attacks / Rend / Damage characteristics (lists too, `X` tied to another ability's use count —
+  `counter`); Move; save rolls (shown as a better/worse Save); ward rolls; WARD (N+) (spaced or not;
+  "against …" stays a note); control score; weapon abilities granted (Crit (…), Charge (…),
+  Anti-…); notes for crits on N+ (with "if the target …"), Strike-first/last (not when it is
+  about a target or "after the first"), fight twice, ignore negative save modifiers, first damage
+  point, Fly, re-roll charges, charge after running, charge/shoot after retreating, +1 cast/chant.
+  Target: enemy (not a buff) / friendly (picked in Declare or in the Effect) / aura / army / self.
+  Duration: phase, turn, nextTurn ("until the start of your next turn"), battle, passive, manual
+  (auras). "If the chanting roll was N+" → thresholds; bullet lists → choices; choices + the word
+  "active" → an **army switch** (a faction's blessings). Conditions: charged this turn; "while …
+  wholly within N\" of X" → a per-unit "in range" switch.
+- `aos/game.ts` (+ `gameTypes.ts`, pure, `game.test.ts`): `newAosGame` (Regiment of Renown members
+  play as units), `advance` through start/hero/movement/shooting/charge/combat/end, then the other
+  turn, then a new round (priority asked: "I go first / They do"; CP back to 4). Expiry: phase at
+  the next phase, turn when the turn changes, nextTurn when *my* next turn starts; charged resets
+  each turn. `buffOptions` (own self-buffs, other units' friendly-target rules, the list's lores /
+  formation / traits / enhancements, and each army-switch option on one unit — for a hero that
+  grants "a blessing that is not active"), `unitView` (own passives incl. conditional, the
+  enhancements it carries, active army options, buffs with the thresholds ticked; a granted
+  "Charge (+N Damage|Rend|Attacks)" becomes that number once charged), `phaseCues` (non-passive
+  rules of this phase for whose turn it is).
+- Display: `woundMods` puts wound modifiers on AoS's Wound column (a roll, clamped 2+..6+); `RND`
+  counts Rend up from "-"; StatStrip labels Rend/Wound. AoS games live in the `games` table with
+  `game: 'aos'` (`aos/gameStore.ts`); 40k `listGames` skips them.
+- Screens: Play → "New Age of Sigmar game"; `screens/AosGame.tsx` at `/aos-game/:id`: sticky strip
+  (phase, round, whose turn, CP, Next), tabs Units / This phase / Army. Unit card: health or models
+  with −1/+1, stat strip with the changes, Charged and "in range" switches, buff chips with source
+  and how long, × to remove, "+ Buff" picker by source (asks which roll thresholds were reached),
+  tap the name for the weapons table (with the changes) and the rules. Army tab: each army switch
+  with a used-this-battle counter (switching one on counts a use).
+- **The one-by-one review** (owner's request) was run on the full texts of every Daughters of
+  Khaine warscroll and rule; it found and fixed: Ward written "( 5+ )", cast/chant and after-retreat
+  bonuses, a Rend +1 said twice, a "near X" condition, "friendly … units have" as army-wide, the
+  X-attacks-per-blessing count, a later fight's Strike-last, a target's condition on crits, a
+  friendly target picked inside the Effect, and an artefact's passive on its bearer. What stays a
+  cue only: movement/summoning/healing/mortal-damage rules (no number to change), the anointed
+  hero, prophecy tokens, Honoured Among Sects.
+- Walked through in headless Chrome on the real export: a hero-phase Catechism of Murder (7+) and
+  Mindrazor on reinforced Witch Aelves ([Crit (Auto-wound)], [Charge (+1 Damage)], "Crits on 5+"),
+  Blessing of Hatred on (Wnd 4+ → 3+), Charged (Rend - → 1 from Frenzied Fervour, Dmg 1 → 2);
+  both prayers last through the opponent's turn and end when my next turn starts; the blessing
+  stays. 390 px: no sideways scroll, no console errors.
+
+### Next (AoS)
+- Owner to try a real game; tune what the reader misses from that. Ideas left: the anointed hero
+  as a marked unit, Honoured Among Sects (all blessings on the anointed), prophecy tokens as a
+  per-unit counter, enemy debuffs as a list of reminders, a game log/undo like 40k's.

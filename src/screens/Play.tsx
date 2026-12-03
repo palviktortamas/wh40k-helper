@@ -10,6 +10,14 @@ import { totalVp, type Game, type MissionState, type Side } from '@/play/types'
 import { getMissionDeck } from '@/missions/store'
 import type { MissionDeck } from '@/missions/types'
 import { MissionSetup } from './MissionSetup'
+import { listAosLists } from '@/aos/store'
+import { deleteAosGame, listAosGames, saveAosGame } from '@/aos/gameStore'
+import { newAosGame } from '@/aos/game'
+import { bookOf } from '@/aos/book'
+import { validateAosList } from '@/aos/army'
+import type { AosList } from '@/aos/types'
+import type { AosGame as AosGameRecord } from '@/aos/gameTypes'
+import { getCatalogue } from '@/data/worker/client'
 import './Rosters.css'
 import './Game.css'
 
@@ -82,6 +90,8 @@ export function Play() {
   return (
     <section className="rosters">
       <h2>Play</h2>
+
+      <AosPlay />
 
       {active.length > 0 && (
         <>
@@ -245,5 +255,119 @@ export function Play() {
         </>
       )}
     </section>
+  )
+}
+
+/**
+ * Age of Sigmar games: carry on one, or start one from an AoS list. Shown only
+ * when there is an AoS list or game on the device.
+ */
+function AosPlay() {
+  const navigate = useNavigate()
+  const [lists, setLists] = useState<AosList[]>([])
+  const [games, setGames] = useState<AosGameRecord[]>([])
+  const [starting, setStarting] = useState(false)
+  const [listId, setListId] = useState('')
+  const [opponent, setOpponent] = useState('')
+  const [first, setFirst] = useState<'mine' | 'theirs'>('mine')
+
+  const refresh = useCallback(async () => {
+    const [l, g] = await Promise.all([listAosLists(), listAosGames()])
+    setLists(l)
+    setGames(g)
+    setListId((current) => current || (l[0]?.id ?? ''))
+  }, [])
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  if (lists.length === 0 && games.length === 0) return null
+  const active = games.filter((g) => g.status === 'active')
+
+  const start = async () => {
+    const list = lists.find((l) => l.id === listId)
+    const catalogue = list && (await getCatalogue(list.catalogueId))
+    if (!list || !catalogue) return
+    const book = bookOf(catalogue)
+    const errors = validateAosList(list, book).filter((i) => i.severity === 'error')
+    if (errors.length > 0 && !(await ask({ title: 'Start the game anyway?', message: `"${list.name}" has ${errors.length} error${errors.length === 1 ? '' : 's'}.`, confirmLabel: 'Start anyway' }))) return
+    const game = await saveAosGame(newAosGame(list, book, { opponentName: opponent, factionName: catalogue.name, first }))
+    navigate(`/aos-game/${encodeURIComponent(game.id)}`)
+  }
+
+  return (
+    <>
+      <h3 className="play__heading">Age of Sigmar</h3>
+      {active.length > 0 && (
+        <ul className="rosters__list">
+          {active.map((game) => (
+            <li key={game.id} className="rosters__card">
+              <Link className="rosters__link tap" to={`/aos-game/${encodeURIComponent(game.id)}`}>
+                <span className="rosters__name">
+                  {game.listName} vs {game.opponentName || 'opponent'}
+                </span>
+                <span className="muted">
+                  Round {game.round} · {game.turn === 'mine' ? 'your' : "opponent's"} turn
+                </span>
+              </Link>
+              <div className="rosters__cardActions">
+                <button
+                  className="button button--quiet button--danger"
+                  onClick={async () => {
+                    if (!(await ask({ title: `Delete the game "${game.listName} vs ${game.opponentName || 'opponent'}"?`, message: 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return
+                    await deleteAosGame(game.id)
+                    await refresh()
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {starting ? (
+        <div className="rosters__form">
+          <label>
+            List
+            <select value={listId} onChange={(e) => setListId(e.target.value)}>
+              {lists.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name} — {l.pointsLimit} pts
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Opponent
+            <input value={opponent} onChange={(e) => setOpponent(e.target.value)} placeholder="Name" />
+          </label>
+          <label>
+            First turn of round 1
+            <select value={first} onChange={(e) => setFirst(e.target.value as 'mine' | 'theirs')}>
+              <option value="mine">Me</option>
+              <option value="theirs">Opponent</option>
+            </select>
+          </label>
+          <div className="rosters__formActions">
+            <button className="button" disabled={!listId} onClick={() => void start()}>
+              Start game
+            </button>
+            <button className="button button--quiet" onClick={() => setStarting(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        lists.length > 0 && (
+          <p>
+            <button className="button" onClick={() => setStarting(true)}>
+              New Age of Sigmar game
+            </button>
+          </p>
+        )
+      )}
+      <h3 className="play__heading">Warhammer 40,000</h3>
+    </>
   )
 }

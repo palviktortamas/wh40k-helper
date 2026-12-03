@@ -65,7 +65,9 @@ export function newGame(
   return game
 }
 
-export const listGames = (): Promise<Game[]> => db.games.orderBy('updatedAt').reverse().toArray()
+/** The 40k games. Age of Sigmar games share the table (`aos/gameStore.ts`) and are left out here. */
+export const listGames = async (): Promise<Game[]> =>
+  (await db.games.orderBy('updatedAt').reverse().toArray()).filter((g) => (g as { game?: string }).game !== 'aos')
 
 export const getGame = (id: string): Promise<Game | undefined> => db.games.get(id)
 

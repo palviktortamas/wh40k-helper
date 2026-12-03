@@ -489,8 +489,18 @@ export function skillMods(
     }))
 }
 
+/**
+ * A modifier to the wound roll on Age of Sigmar's Wound column (which is a roll,
+ * "4+"), the way `skillMods` puts hit modifiers on the Hit column.
+ */
+export function woundMods(mods: readonly StatMod[], kind: 'ranged' | 'melee', weapon?: WeaponRef): StatMod[] {
+  return mods
+    .filter((mod) => mod.stat === 'WOUND' && (mod.target === kind || mod.target === 'any') && appliesToWeapon(mod, weapon))
+    .map((mod) => ({ ...mod, stat: 'WND', value: mod.value.startsWith('-') ? `+${mod.value.slice(1)}` : `-${mod.value.replace('+', '')}` }))
+}
+
 /** Characteristics that are a roll on one die: never better than 2+, never worse than 6+. */
-const ROLLED = new Set(['BS', 'WS', 'SV', 'INVSV'])
+const ROLLED = new Set(['BS', 'WS', 'SV', 'INVSV', 'WND'])
 
 /** The modifiers that land on one characteristic of one thing. */
 export const modsFor = (
@@ -549,6 +559,14 @@ export function applyMod(printed: string | undefined, mods: readonly StatMod[]):
   if (live.length === 0) return { value, changed: false, temporary: false, pending }
   const isAp = live[0]!.stat === 'AP'
   const stat = live[0]!.stat
+  // Age of Sigmar's Rend counts up from "-" (none): "Add 1 to the Rend characteristic" makes "-" a 1.
+  if (stat === 'RND') {
+    const sum = live.filter((m) => m.op === 'delta').reduce((total, mod) => total + (Number.parseInt(mod.value, 10) || 0), 0)
+    const printedRend = /^\d+$/.test(value) ? Number(value) : 0
+    const rend = Math.max(0, printedRend + sum)
+    const next = rend === 0 ? '-' : String(rend)
+    return { value: next, changed: next !== (printed ?? '—'), temporary: live.some((mod) => Boolean(mod.when)), pending }
+  }
 
   for (const mod of live.filter((m) => m.op === 'set')) {
     const next = Number.parseInt(mod.value, 10)

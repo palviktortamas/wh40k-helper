@@ -3,6 +3,7 @@ import { AppShell } from './app/AppShell'
 import { useTheme } from './app/useTheme'
 import { Rosters } from './screens/Rosters'
 import { AosListEditor } from './screens/AosListEditor'
+import { AosGame } from './screens/AosGame'
 import { RosterEditor } from './screens/RosterEditor'
 import { Play } from './screens/Play'
 import { Game } from './screens/Game'
@@ -31,6 +32,7 @@ export function App() {
           <Route path="/collection" element={<Collection />} />
           <Route path="/play" element={<Play />} />
           <Route path="/play/:gameId" element={<Game />} />
+          <Route path="/aos-game/:gameId" element={<AosGame />} />
           <Route path="/data" element={<Data />} />
           <Route path="/missions" element={<Missions />} />
           <Route path="/datasheets/:catalogueId" element={<Datasheets />} />

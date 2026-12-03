@@ -1,6 +1,6 @@
 import { groupModes, type WeaponRow } from '@/play/weapons'
 import { grantsFor, type WeaponGrant } from '@/play/grants'
-import { appliesToWeapon, applyMod, modsFor, skillMods, type StatMod } from '@/play/mods'
+import { appliesToWeapon, applyMod, modsFor, skillMods, woundMods, type StatMod } from '@/play/mods'
 import { ModList, modLabel } from './StatStrip'
 import type { GameId } from '@/data/model'
 import { WEAPON_LABELS } from '@/data/games'
@@ -183,8 +183,9 @@ export function WeaponTable({
                         : [...modsFor(modsHere, kind, skillLabel, ref), ...skillMods(modsHere, kind, ref)]
                     }
                   />
-                  <Cell value={profile.s} mods={absent ? [] : modsFor(modsHere, kind, 'S', ref)} />
-                  <Cell value={profile.ap} mods={absent ? [] : modsFor(modsHere, kind, 'AP', ref)} />
+                  {/* Age of Sigmar: the Wound column is a roll and Rend counts up (data/games.ts). */}
+                  <Cell value={profile.s} mods={absent ? [] : game === 'aos' ? woundMods(modsHere, kind, ref) : modsFor(modsHere, kind, 'S', ref)} />
+                  <Cell value={profile.ap} mods={absent ? [] : modsFor(modsHere, kind, game === 'aos' ? 'RND' : 'AP', ref)} />
                   <Cell value={profile.d} mods={absent ? [] : modsFor(modsHere, kind, 'D', ref)} />
                 </tr>
               )

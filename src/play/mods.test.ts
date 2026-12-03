@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyMod, modsFor, resolveMods, skillMods, statMods } from './mods'
+import { applyMod, modsFor, resolveMods, skillMods, statMods, woundMods, type StatMod } from './mods'
 
 // Invented rules in the sources' own grammar — no game data here.
 
@@ -368,5 +368,19 @@ describe('a roll modifier as the skill cell reads it', () => {
     // A Torrent weapon's BS is "N/A"; a hit modifier does nothing to it and
     // must not invent a number.
     expect(applyMod('N/A', skillMods([hit('+1')], 'ranged')).value).toBe('N/A')
+  })
+})
+
+describe('Age of Sigmar columns', () => {
+  const m = (stat: string, value: string): StatMod => ({ stat, op: 'delta', value, target: 'melee', subject: 'unit', rule: 'r', source: 's' })
+  it('counts Rend up from none', () => {
+    expect(applyMod('-', [m('RND', '+1')]).value).toBe('1')
+    expect(applyMod('1', [m('RND', '+1'), m('RND', '+1')]).value).toBe('3')
+    expect(applyMod('1', [m('RND', '-1')]).value).toBe('-')
+  })
+  it('puts a wound modifier on the Wound roll, never past 2+', () => {
+    expect(applyMod('4+', woundMods([m('WOUND', '+1')], 'melee')).value).toBe('3+')
+    expect(applyMod('2+', woundMods([m('WOUND', '+1')], 'melee')).value).toBe('2+')
+    expect(woundMods([m('WOUND', '+1')], 'ranged')).toEqual([])
   })
 })

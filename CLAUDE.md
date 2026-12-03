@@ -82,8 +82,9 @@ from Wahapedia's AoS export (`data/aos/`), shared to every device as the synced 
 `aos.faction.<id>`; a warscroll is a `Datasheet` with `parsed.game === 'aos'`, labelled through
 `data/games.ts`. 40k-only screens (reminders, BSData reparse, the points update) skip AoS. Stage 2 (same day): the AoS
 list builder (`aos/army.ts` rules from Army Composition 2026-27, `screens/AosListEditor.tsx`); AoS lists
-live in the `rosters` table with `game: 'aos'` and 40k's `listRosters` skips them. Stage 3 (play with
-buffs) is next. Still open: a real game to tune the reminder defaults, and which factions come next. Leftovers are in the journal's "Next". `PARSER_VERSION` in `src/data/bsdata/parse.ts` must
+live in the `rosters` table with `game: 'aos'` and 40k's `listRosters` skips them. Stage 3 (same day): AoS
+play (`aos/effects.ts` reads buff wording into the 40k `StatMod`s, `aos/game.ts` turns/expiry/views,
+`screens/AosGame.tsx`); AoS games live in the `games` table with `game: 'aos'`. Still open: a real game to tune the reminder defaults, and which factions come next. Leftovers are in the journal's "Next". `PARSER_VERSION` in `src/data/bsdata/parse.ts` must
 be bumped whenever the parsed model changes — installed catalogues re-parse themselves from stored
 raw text at start. Real-catalogue tests: `WH40K_FIXTURES=<dir>` with `gs.json` plus either one
 faction flat (catalogue `.json`, its `.yaml`, libraries as `lib-*.json`) or a subdirectory per
