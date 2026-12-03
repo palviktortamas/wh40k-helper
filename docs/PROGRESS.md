@@ -2594,3 +2594,35 @@ handbook's rule.
 - Walked through in headless Chrome on the real export: costs on the formation and lore choices,
   the total including them, a non-hero table offering only the non-hero unit, a hero table only
   the hero.
+
+## Done 2026-12-03 - the AoS game screen redone: back a phase, magic, commands, manifestations
+
+Owner: "UI is awful, things are missing like going back a phase, stratagems, unit blocks look bad
+too. While playing I want to be able to add manifestations, see my spells and prayers, and other
+buffs like enhancements."
+
+- **Commands** (AoS's counterpart to stratagems): the core rules page's command blocks carry their
+  timing in the block header and a command-point badge (`abCommandPointsN`); `commandBlocks`
+  (`data/aos/fullText.ts`) reads them at install (the bundle's `coreCommands`; `AOS_PARSER_VERSION`
+  6 puts them in `parsed.aos.commands`, phase read from the timing). The game's `commandOptions`
+  adds the faction's own (`valueType` Command), says which fit now (this phase and turn, or a
+  reaction), `useCommand` spends the points and marks the command used for the phase
+  (`commandsUsed`, cleared by `advance`), and `commandBuff` puts a command's readable change on a
+  unit.
+- **Back a phase**: `advance` keeps the game as it was (`history`, 20 deep); `back` restores it.
+- **Magic**: `magicOptions` lists the lores' spells (known by WIZARD units) and prayers (PRIEST
+  units) and units' own, with casting/chanting value, who can use it now, its change on a friendly
+  unit, and the manifestations its text sets up (`summonsOf`). `summon` adds a manifestation as a
+  game unit (`manifestation: true`), `banish` removes it.
+- **Enhancements at the table**: `enhancementsOf` (a ✦ badge on the bearer's card, the rule under
+  its details, an Enhancements section in the Army tab); a carried enhancement that buffs others is
+  offered as "<name> — <bearer>".
+- Screen (`screens/AosGame.tsx`, `AosGame.css`): a sticky bar (Play, ◀ back a phase, phase and
+  round/turn/CP, Next ▶ or the priority question) and five full-width tabs (Units, Magic,
+  Commands, Army, Phase). Unit cards are compact: name with tags, a −/+ health or model stepper, the
+  stat strip, buffs and notes as pills (× to remove), Charged / in-range / + Buff / Banish chips,
+  details for weapons and rules. Units grouped Heroes / Units / Manifestations / Destroyed. Every
+  picker is one bottom sheet (a native dialog), asking the unit and then the roll thresholds.
+- Walked through in headless Chrome at 390 px on the real export: an enhancement offered and applied
+  as a buff, a prayer put on a unit at its higher roll, a manifestation summoned, a command used
+  (points down, marked used), back a phase; no sideways scroll, no console errors.

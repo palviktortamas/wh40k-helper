@@ -35,6 +35,7 @@ export type Whose = 'mine' | 'theirs'
 export type AosRuleRef =
   | { kind: 'warscroll'; sheetId: string; abilityId: string }
   | { kind: 'faction'; abilityId: string }
+  | { kind: 'command'; abilityId: string }
 
 /** A rule put into effect on a unit. */
 export type AosBuff = {
@@ -69,6 +70,8 @@ export type AosGameUnit = {
   buffs: AosBuff[]
   /** Removed from play. */
   destroyed?: boolean
+  /** Summoned during the game (a manifestation), not from the list; banishing removes it. */
+  manifestation?: boolean
 }
 
 export type AosGame = {
@@ -95,7 +98,17 @@ export type AosGame = {
   updatedAt: number
   /** Short lines of what happened, newest last. */
   log: string[]
+  /** Commands used in this phase, by name (each once per phase per army). */
+  commandsUsed?: string[]
+  /** The game as it was before each phase change, newest last, for going back. */
+  history?: AosGameSnapshot[]
 }
+
+/** A game without its own history, as kept for going back a phase. */
+export type AosGameSnapshot = Omit<AosGame, 'history'>
+
+/** How many phase changes can be gone back over. */
+export const AOS_HISTORY_DEPTH = 20
 
 export const AOS_LAST_ROUND = 5
 export const AOS_COMMAND_POINTS = 4

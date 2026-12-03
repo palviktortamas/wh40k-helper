@@ -5,6 +5,7 @@ import type { AosBook } from './army'
 export const bookOf = (catalogue: CatalogueRecord, list?: { seasonal?: boolean }, now: Date = new Date()): AosBook => ({
   sheets: catalogue.parsed.datasheets,
   groups: catalogue.parsed.aos?.ruleGroups ?? [],
+  commands: catalogue.parsed.aos?.commands ?? [],
   now,
   ...(list?.seasonal ? { seasonal: true } : {}),
 })

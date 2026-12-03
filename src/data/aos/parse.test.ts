@@ -246,7 +246,14 @@ describe('an Age of Sigmar faction from the export', () => {
     expect(groups.find((g) => g.name === 'Swift Coven')?.points).toBe(20)
     expect(groups.find((g) => g.name === 'Hymns of Blood')?.points).toBe(15)
     expect(groups.find((g) => g.name === 'Gifts')?.abilities[0]?.points).toBe(10)
-    expect(parseAosFaction(bundle).aos!.missing).toBeUndefined()
-    expect(parseAosFaction(cutBundle(full, 'AA')).aos!.missing).toEqual(['the points of formations, lores and enhancements'])
+    expect(parseAosFaction(bundle).aos!.missing).toEqual(['the commands'])
+    expect(parseAosFaction(cutBundle(full, 'AA')).aos!.missing).toEqual(['the points of formations, lores and enhancements', 'the commands'])
+  })
+
+  it('carries the core rules\' commands with their cost and phase', () => {
+    const bundle = { ...cutBundle(full, 'AA'), coreCommands: [{ name: 'RALLY UP', timing: 'Any Hero Phase', cost: 1, html: '<b>Effect:</b> Heal.' }] }
+    expect(parseAosFaction(bundle).aos!.commands).toEqual([
+      { id: 'core:rally up', name: 'Rally Up', kind: 'core', text: '__Effect:__ Heal.', timing: 'Any Hero Phase', phase: 'Hero Phase', value: 1, valueType: 'Command' },
+    ])
   })
 })

@@ -260,6 +260,8 @@ export type ParsedCatalogue = {
     ruleGroups: AosRuleGroup[]
     /** What an older install lacks and an Update brings ("Regiments of Renown"). */
     missing?: string[]
+    /** The core rules' commands (cost in `value`, `valueType` 'Command'), read from the core rules page. */
+    commands?: Ability[]
   }
 }
 

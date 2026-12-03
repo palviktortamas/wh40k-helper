@@ -13,7 +13,7 @@
  * points limit, and no one unit over half of it.
  */
 
-import type { AosRuleGroup, Datasheet, RegimentOption } from '@/data/model'
+import type { Ability, AosRuleGroup, Datasheet, RegimentOption } from '@/data/model'
 import { isLegends } from '@/data/aos/parse'
 import type { AosIssue, AosList, AosRegiment, AosUnit } from './types'
 
@@ -23,6 +23,8 @@ export type AosBook = {
   now: Date
   /** Offer the season's alternative warscrolls in place of the regular ones (`AosList.seasonal`). */
   seasonal?: boolean
+  /** The core rules' commands (`parsed.aos.commands`). */
+  commands?: readonly Ability[]
 }
 
 export const MAX_REGIMENTS = 5

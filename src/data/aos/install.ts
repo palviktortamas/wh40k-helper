@@ -13,7 +13,7 @@
 import { db, getSetting, setSetting } from '../db'
 import type { CatalogueRecord } from '../db'
 import { fetchThroughServer } from '@/sync/server'
-import { abilityBlocks, battleProfilePoints, fullTextKey, isCut, pagesToComplete } from './fullText'
+import { abilityBlocks, battleProfilePoints, commandBlocks, fullTextKey, isCut, pagesToComplete } from './fullText'
 import {
   AOS_EXPORT,
   AOS_FILES,
@@ -83,7 +83,15 @@ export async function downloadAosFaction(factionId: string, onStep?: (step: stri
       }
     }
   }
-  return { ...bundle, fullTexts, ...(profilePoints ? { profilePoints } : {}) }
+  // The core rules' commands (Rally, All-out Attack…): the same for every faction, read once per install.
+  let coreCommands: AosBundle['coreCommands']
+  try {
+    onStep?.('Reading the core rules')
+    coreCommands = commandBlocks(await fetchThroughServer(`${AOS_EXPORT}/the-rules/the-core-rules/`))
+  } catch {
+    coreCommands = undefined
+  }
+  return { ...bundle, fullTexts, ...(profilePoints ? { profilePoints } : {}), ...(coreCommands?.length ? { coreCommands } : {}) }
 }
 
 /** Installs (or updates) a faction here and shares it with the account's other devices. */

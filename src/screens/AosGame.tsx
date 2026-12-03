@@ -1,14 +1,36 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ask } from '@/app/dialogs'
 import type { CatalogueRecord } from '@/data/db'
+import type { Ability, Datasheet } from '@/data/model'
 import { getCatalogue } from '@/data/worker/client'
 import { bookOf } from '@/aos/book'
+import type { AosBook } from '@/aos/army'
 import { getAosList } from '@/aos/store'
 import { getAosGame, saveAosGame } from '@/aos/gameStore'
-import { addBuff, advance, armyStates, buffOptions, phaseCues, removeBuff, sheetFor, unitView, type BuffOption } from '@/aos/game'
+import {
+  addBuff,
+  advance,
+  armyStates,
+  back,
+  banish,
+  buffOptions,
+  commandBuff,
+  commandChangesNumbers,
+  commandOptions,
+  enhancementsOf,
+  magicOptions,
+  phaseCues,
+  removeBuff,
+  sheetFor,
+  summon,
+  unitView,
+  useCommand,
+  type BuffOption,
+  type MagicOption,
+} from '@/aos/game'
 import type { AosDuration } from '@/aos/effects'
-import { AOS_LAST_ROUND, AOS_PHASE_LABELS, AOS_PHASES, type AosBuff, type AosGame as Game, type AosGameUnit, type Whose } from '@/aos/gameTypes'
+import { AOS_LAST_ROUND, AOS_PHASE_LABELS, type AosBuff, type AosGame as Game, type AosGameUnit, type Whose } from '@/aos/gameTypes'
 import type { AosList } from '@/aos/types'
 import { SYNCED } from '@/sync/engine'
 import { StatStrip, ModList } from './StatStrip'
@@ -20,22 +42,23 @@ import './Units.css'
 import './Game.css'
 import './AosGame.css'
 
-type Tab = 'units' | 'phase' | 'army'
+type Tab = 'units' | 'magic' | 'commands' | 'army' | 'phase'
 
 const DURATION_LABELS: Record<AosDuration, string> = {
   phase: 'this phase',
   turn: 'this turn',
-  nextTurn: 'until your next turn',
-  battle: 'rest of the battle',
+  nextTurn: 'to your next turn',
+  battle: 'all battle',
   passive: 'always',
   manual: 'until removed',
 }
 
 /**
- * An Age of Sigmar game at the table: the turn and phase with Next, command
- * points, every unit with its buffs and the numbers they make, the army's
- * standing options (a faction's blessings) and the rules that belong to this
- * phase. Buffs end by their own words (`aos/game.ts`).
+ * An Age of Sigmar game at the table. A sticky bar says where the game is and
+ * moves it on or back; the tabs hold the army (units with their buffs), its
+ * magic (spells, prayers, manifestations), the commands, the army-wide
+ * options and what belongs to this phase. Buffs end by their own words
+ * (`aos/game.ts`).
  */
 export function AosGame() {
   const { gameId } = useParams<{ gameId: string }>()
@@ -43,6 +66,8 @@ export function AosGame() {
   const [list, setList] = useState<AosList | null>(null)
   const [catalogue, setCatalogue] = useState<CatalogueRecord | null>(null)
   const [tab, setTab] = useState<Tab>('units')
+  /** What the bottom sheet is asking. */
+  const [sheet, setSheet] = useState<SheetRequest | null>(null)
 
   useEffect(() => {
     if (!gameId) return
@@ -79,29 +104,33 @@ export function AosGame() {
     update({ ...game, units: game.units.map((u) => (u.id === id ? { ...u, ...change } : u)) })
 
   const roundOver = game.phase === 'end' && game.turnInRound === 2
-  const next = (first?: Whose) => {
-    const moved = advance(game, first)
-    update({ ...moved, log: [...game.log, `R${moved.round} ${moved.turn === 'mine' ? 'my' : 'their'} turn: ${AOS_PHASE_LABELS[moved.phase]}`].slice(-200) })
-  }
+  const next = (first?: Whose) => update(advance(game, first))
   const cues = phaseCues(game, list, book)
+  const unitName = (id: string) => game.units.find((u) => u.id === id)?.name ?? ''
+  /** Asks which unit gets a buff, then which roll thresholds were reached. */
+  const putOnUnit = (option: BuffOption, title: string, units = game.units.filter((u) => !u.destroyed)) =>
+    setSheet({ kind: 'target', title, option, units: units.map((u) => u.id) })
 
   return (
     <section className="aosgame">
-      <div className="gametabs">
-        <div className="gametabs__row">
-          <Link className="sheet__back tap" to="/play" aria-label="Back to Play">
+      <div className="gametabs aosbar">
+        <div className="aosbar__row">
+          <Link className="aosbar__icon tap" to="/play" aria-label="Back to Play">
             ‹
           </Link>
-          <div className="gametabs__phase">
+          <button className="aosbar__icon tap" aria-label="Back a phase" disabled={!game.history?.length} onClick={() => update(back(game))}>
+            ◀
+          </button>
+          <div className="aosbar__where">
             <strong>{AOS_PHASE_LABELS[game.phase]}</strong>
-            <span className="gametabs__round">
-              Round {game.round} · {game.turn === 'mine' ? 'your turn' : `${game.opponentName || 'opponent'}'s turn`} · {game.commandPoints} CP
+            <span>
+              Round {game.round} · {game.turn === 'mine' ? 'your turn' : `${game.opponentName || 'their'}${game.opponentName ? "'s" : ''} turn`} · {game.commandPoints} CP
             </span>
           </div>
           {roundOver ? (
             game.round >= AOS_LAST_ROUND ? (
               <button
-                className="button gametabs__next"
+                className="button aosbar__next"
                 onClick={async () => {
                   if (await ask({ title: 'End the game?', message: 'The fifth battle round is over.', confirmLabel: 'End game' })) update({ ...game, status: 'finished' })
                 }}
@@ -109,117 +138,530 @@ export function AosGame() {
                 Finish
               </button>
             ) : (
-              <span className="aosgame__priority">
-                <button className="button gametabs__next" onClick={() => next('mine')}>
+              <span className="aosbar__priority">
+                <button className="button aosbar__next" onClick={() => next('mine')}>
                   I go first
                 </button>
-                <button className="button button--quiet gametabs__next" onClick={() => next('theirs')}>
+                <button className="button button--quiet aosbar__next" onClick={() => next('theirs')}>
                   They do
                 </button>
               </span>
             )
           ) : (
-            <button className="button gametabs__next" onClick={() => next()}>
-              Next ›
+            <button className="button aosbar__next" onClick={() => next()}>
+              Next ▶
             </button>
           )}
         </div>
-        <div className="gametabs__tabs" role="tablist">
-          {(
-            [
-              ['units', 'Units'],
-              ['phase', 'This phase'],
-              ['army', 'Army'],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} role="tab" className="gametabs__tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-              {label}
-              {id === 'phase' && <span className={`gametabs__count${cues.length === 0 ? ' gametabs__count--zero' : ''}`}>{cues.length}</span>}
-            </button>
-          ))}
+        <div className="aosbar__row aosbar__row--second">
+          <div className="gametabs__tabs aosbar__tabs" role="tablist">
+            {(
+              [
+                ['units', 'Units'],
+                ['magic', 'Magic'],
+                ['commands', 'Commands'],
+                ['army', 'Army'],
+                ['phase', 'Phase'],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} role="tab" className="gametabs__tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+                {label}
+                {id === 'phase' && cues.length > 0 && <span className="gametabs__count">{cues.length}</span>}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      {tab === 'units' && (
-        <>
-          <div className="aosgame__cp">
-            <span>Command points</span>
-            <button className="button button--quiet" aria-label="Spend a command point" onClick={() => update({ ...game, commandPoints: Math.max(0, game.commandPoints - 1) })}>
-              −
-            </button>
-            <strong>{game.commandPoints}</strong>
-            <button className="button button--quiet" aria-label="Gain a command point" onClick={() => update({ ...game, commandPoints: game.commandPoints + 1 })}>
-              +
-            </button>
-          </div>
-          {game.units.map((unit) => (
-            <UnitCard
-              key={unit.id}
-              game={game}
-              unit={unit}
-              list={list}
-              book={book}
-              onChange={(c) => changeUnit(unit.id, c)}
-              onBuff={(option, o) => update(addBuff(game, unit.id, option, o))}
-              onRemoveBuff={(id) => update(removeBuff(game, unit.id, id))}
-            />
-          ))}
-        </>
+      {(tab === 'units' || tab === 'commands') && (
+        <div className="aosbar__cp" aria-label="Command points">
+          <span>Command points</span>
+          <button className="aosbar__step tap" aria-label="Spend a command point" onClick={() => update({ ...game, commandPoints: Math.max(0, game.commandPoints - 1) })}>
+            −
+          </button>
+          <strong>{game.commandPoints}</strong>
+          <button className="aosbar__step tap" aria-label="Gain a command point" onClick={() => update({ ...game, commandPoints: game.commandPoints + 1 })}>
+            +
+          </button>
+        </div>
       )}
-
-      {tab === 'phase' && (
-        <>
-          {AOS_PHASES.indexOf(game.phase) === 0 && <p className="muted">Start of turn. Next moves to the hero phase.</p>}
-          {cues.length === 0 ? (
-            <p className="muted">Nothing of your army's to use in this phase.</p>
-          ) : (
-            <dl className="sheet__abilities aosgame__cues">
-              {cues.map((cue) => (
-                <div key={`${cue.who}:${cue.ability.name}`}>
-                  <dt>
-                    <span className="muted">{cue.who} — </span>
-                    {cue.ability.name} <AbilityChips ability={cue.ability} />
-                  </dt>
-                  <dd>
-                    <Marked text={cue.ability.text} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </>
+      {tab === 'units' && <UnitsTab game={game} list={list} book={book} onChange={changeUnit} onUpdate={update} onPick={setSheet} />}
+      {tab === 'magic' && (
+        <MagicTab
+          options={magicOptions(game, list, book)}
+          onCast={(m) => m.buff && putOnUnit(m.buff, `${m.ability.name}: on which unit?`)}
+          onSummon={(s) => {
+            update(summon(game, s.id, book))
+            setTab('units')
+          }}
+        />
       )}
-
-      {tab === 'army' && <ArmyStates game={game} list={list} book={book} onChange={update} />}
+      {tab === 'commands' && (
+        <CommandsTab
+          game={game}
+          list={list}
+          book={book}
+          onUse={(ability) => {
+            const used = useCommand(game, ability)
+            update(used)
+            if (commandChangesNumbers(ability)) setSheet({ kind: 'target', title: `${ability.name}: on which unit? (or close)`, option: commandBuff(ability), units: used.units.filter((u) => !u.destroyed).map((u) => u.id), base: used })
+          }}
+        />
+      )}
+      {tab === 'army' && <ArmyTab game={game} list={list} book={book} onChange={update} unitName={unitName} />}
+      {tab === 'phase' && <PhaseTab cues={cues} phase={AOS_PHASE_LABELS[game.phase]} />}
 
       <p className="muted aosgame__foot">
         {game.listName} vs {game.opponentName || 'opponent'} · {game.factionName}
       </p>
+
+      {sheet && (
+        <BottomSheet title={sheet.kind === 'buff' ? `Buff ${unitName(sheet.unitId)}` : sheet.title} onClose={() => setSheet(null)}>
+          {sheet.kind === 'buff' ? (
+            <BuffPicker
+              options={buffOptions(game, list, book, sheet.unitId)}
+              onPick={(option, o) => {
+                update(addBuff(game, sheet.unitId, option, o))
+                setSheet(null)
+              }}
+            />
+          ) : (
+            <TargetPicker
+              units={(sheet.base ?? game).units.filter((u) => sheet.units.includes(u.id))}
+              option={sheet.option}
+              onPick={(unitId, o) => {
+                update(addBuff(sheet.base ?? game, unitId, sheet.option, o))
+                setSheet(null)
+              }}
+            />
+          )}
+        </BottomSheet>
+      )}
     </section>
   )
 }
 
-function ArmyStates({ game, list, book, onChange }: { game: Game; list: AosList; book: ReturnType<typeof bookOf>; onChange: (g: Game) => void }) {
+type SheetRequest =
+  | { kind: 'buff'; unitId: string }
+  | { kind: 'target'; title: string; option: BuffOption; units: string[]; base?: Game }
+
+/** A panel over the bottom of the screen (a native dialog: focus stays in it, Escape closes it). */
+function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && typeof d.showModal === 'function' && !d.open) d.showModal()
+    else d?.setAttribute('open', '')
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className="bsheet"
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="bsheet__box">
+        <div className="bsheet__head">
+          <strong>{title}</strong>
+          <button className="aosbar__icon tap" aria-label="Close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <div className="bsheet__body">{children}</div>
+      </div>
+    </dialog>
+  )
+}
+
+// --- units ----------------------------------------------------------------------------
+
+function UnitsTab({
+  game,
+  list,
+  book,
+  onChange,
+  onUpdate,
+  onPick,
+}: {
+  game: Game
+  list: AosList
+  book: AosBook
+  onChange: (id: string, c: Partial<AosGameUnit>) => void
+  onUpdate: (g: Game) => void
+  onPick: (r: SheetRequest) => void
+}) {
+  const alive = game.units.filter((u) => !u.destroyed)
+  const heroes = alive.filter((u) => !u.manifestation && sheetFor(book, u)?.role === 'Hero')
+  const manifestations = alive.filter((u) => u.manifestation)
+  const others = alive.filter((u) => !u.manifestation && sheetFor(book, u)?.role !== 'Hero')
+  const gone = game.units.filter((u) => u.destroyed)
+  const card = (unit: AosGameUnit) => (
+    <UnitCard
+      key={unit.id}
+      game={game}
+      unit={unit}
+      list={list}
+      book={book}
+      onChange={(c) => onChange(unit.id, c)}
+      onBuff={() => onPick({ kind: 'buff', unitId: unit.id })}
+      onRemoveBuff={(id) => onUpdate(removeBuff(game, unit.id, id))}
+      onBanish={() => onUpdate(banish(game, unit.id))}
+    />
+  )
+  return (
+    <>
+      {heroes.length > 0 && <h3 className="aosgame__group">Heroes</h3>}
+      {heroes.map(card)}
+      {others.length > 0 && <h3 className="aosgame__group">Units</h3>}
+      {others.map(card)}
+      {manifestations.length > 0 && <h3 className="aosgame__group">Manifestations</h3>}
+      {manifestations.map(card)}
+      {gone.length > 0 && (
+        <details className="aosgame__gone">
+          <summary className="tap">Destroyed ({gone.length})</summary>
+          {gone.map(card)}
+        </details>
+      )}
+    </>
+  )
+}
+
+function UnitCard({
+  game,
+  unit,
+  list,
+  book,
+  onChange,
+  onBuff,
+  onRemoveBuff,
+  onBanish,
+}: {
+  game: Game
+  unit: AosGameUnit
+  list: AosList
+  book: AosBook
+  onChange: (c: Partial<AosGameUnit>) => void
+  onBuff: () => void
+  onRemoveBuff: (id: string) => void
+  onBanish: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const sheet = sheetFor(book, unit)
+  const view = unitView(game, unit, book, list)
+  const carried = enhancementsOf(list, book, unit.id)
+  const health = Number(sheet?.stats[0]?.w ?? 1)
+  const single = unit.modelsMax === 1
+  const rows = (kind: 'ranged' | 'melee') => (sheet?.weapons ?? []).filter((w) => w.kind === kind).map((profile) => ({ profile, count: unit.models }))
+  const hurt = () =>
+    single
+      ? onChange({ damage: Math.min(health, unit.damage + 1), destroyed: unit.damage + 1 >= health })
+      : onChange({ models: Math.max(0, unit.models - 1), destroyed: unit.models - 1 <= 0 })
+  const heal = () =>
+    single ? onChange({ damage: Math.max(0, unit.damage - 1), destroyed: false }) : onChange({ models: Math.min(unit.modelsMax, unit.models + 1), destroyed: false })
+  return (
+    <article className={`ucard${unit.destroyed ? ' ucard--gone' : ''}`}>
+      <header className="ucard__head">
+        <button className="ucard__title tap" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <strong>{unit.name}</strong>
+          {unit.reinforced && <span className="ucard__tag">reinforced</span>}
+          {carried.map((a) => (
+            <span key={a.id} className="ucard__tag ucard__tag--gift" title="Enhancement">
+              ✦ {a.name}
+            </span>
+          ))}
+          <span className="ucard__chevron" aria-hidden="true">
+            {open ? '▴' : '▾'}
+          </span>
+        </button>
+        <div className="ucard__health" aria-label={single ? 'Health' : 'Models'}>
+          <button className="aosbar__step tap" aria-label={`${unit.name}: ${single ? 'one damage' : 'one model slain'}`} onClick={hurt}>
+            −
+          </button>
+          <span className={(single ? unit.damage > 0 : unit.models < unit.modelsMax) ? 'ucard__hurt' : ''}>
+            {single ? `${health - unit.damage}/${health}` : `${unit.models}/${unit.modelsMax}`}
+          </span>
+          <button className="aosbar__step tap" aria-label={`${unit.name}: ${single ? 'heal one' : 'one model back'}`} onClick={heal}>
+            +
+          </button>
+        </div>
+      </header>
+
+      {sheet && <StatStrip stats={sheet.stats} game="aos" mods={view.mods} />}
+
+      {(unit.buffs.length > 0 || view.notes.length > 0) && (
+        <ul className="pills">
+          {unit.buffs.map((buff) => (
+            <li key={buff.id} className="pill pill--buff">
+              <span>
+                {buffLabel(buff)} <span className="pill__when">· {DURATION_LABELS[buff.duration]}</span>
+              </span>
+              <button className="pill__x" aria-label={`Remove ${buffLabel(buff)}`} onClick={() => onRemoveBuff(buff.id)}>
+                ×
+              </button>
+            </li>
+          ))}
+          {view.notes.map((note) => (
+            <li key={note} className="pill pill--note">
+              {note}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="ucard__actions">
+        <button className={`chipbtn${unit.charged ? ' chipbtn--on' : ''}`} aria-pressed={unit.charged} onClick={() => onChange({ charged: !unit.charged })}>
+          {unit.charged ? '✓ Charged' : 'Charged'}
+        </button>
+        {view.situations.map((s) => {
+          const on = unit.situations.includes(s.rule)
+          return (
+            <button
+              key={s.rule}
+              className={`chipbtn${on ? ' chipbtn--on' : ''}`}
+              aria-pressed={on}
+              title={s.when}
+              onClick={() => onChange({ situations: on ? unit.situations.filter((x) => x !== s.rule) : [...unit.situations, s.rule] })}
+            >
+              {on ? '✓ ' : ''}
+              {s.rule}: in range
+            </button>
+          )
+        })}
+        <button className="chipbtn chipbtn--add" onClick={onBuff}>
+          + Buff
+        </button>
+        {unit.manifestation && (
+          <button className="chipbtn" onClick={onBanish}>
+            Banish
+          </button>
+        )}
+      </div>
+
+      {open && sheet && (
+        <div className="ucard__more">
+          <WeaponTable title="Ranged weapons" rows={rows('ranged')} game="aos" mods={view.mods} grants={view.grants} />
+          <WeaponTable title="Melee weapons" rows={rows('melee')} game="aos" mods={view.mods} grants={view.grants} />
+          {view.mods.filter((m) => m.target === 'unit').length > 0 && <ModList mods={view.mods.filter((m) => m.target === 'unit')} />}
+          <Rules abilities={[...sheet.abilities, ...carried]} />
+        </div>
+      )}
+    </article>
+  )
+}
+
+function buffLabel(buff: AosBuff): string {
+  return `${buff.choice ?? buff.rule}${buff.thresholds?.length ? ` (${buff.thresholds.join(', ')})` : ''}`
+}
+
+function Rules({ abilities }: { abilities: readonly Ability[] }) {
+  return (
+    <dl className="sheet__abilities">
+      {abilities.map((a) => (
+        <div key={a.id}>
+          <dt>
+            {a.name} <AbilityChips ability={a} />
+          </dt>
+          <dd>
+            <Marked text={a.text} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+// --- pickers ---------------------------------------------------------------------------
+
+/** The buffs a unit can take, by where they come from; a rule with a stronger roll asks which was reached. */
+function BuffPicker({ options, onPick }: { options: BuffOption[]; onPick: (o: BuffOption, x: { thresholds?: string[] }) => void }) {
+  const [chosen, setChosen] = useState<BuffOption | null>(null)
+  if (chosen) return <Thresholds option={chosen} onDone={(thresholds) => onPick(chosen, { thresholds })} onBack={() => setChosen(null)} />
+  if (options.length === 0) return <p className="muted">Nothing in this army buffs this unit.</p>
+  const sources = [...new Set(options.map((o) => o.source))]
+  return (
+    <>
+      {sources.map((source) => (
+        <div key={source}>
+          <p className="bsheet__source">{source}</p>
+          <ul className="bsheet__options">
+            {options
+              .filter((o) => o.source === source)
+              .map((o) => (
+                <li key={o.key}>
+                  <button className="bsheet__option tap" onClick={() => (o.thresholds.length > 0 ? setChosen(o) : onPick(o, {}))}>
+                    <span>{o.label}</span>
+                    <span className="muted">{DURATION_LABELS[o.duration]}</span>
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  )
+}
+
+function Thresholds({ option, onDone, onBack }: { option: BuffOption; onDone: (t: string[]) => void; onBack?: () => void }) {
+  const [reached, setReached] = useState<string[]>([])
+  return (
+    <>
+      <p>
+        <strong>{option.label}</strong> — what was rolled?
+      </p>
+      {option.thresholds.map((t) => (
+        <label key={t} className="aosgame__check">
+          <input type="checkbox" checked={reached.includes(t)} onChange={(e) => setReached(e.target.checked ? [...reached, t] : reached.filter((x) => x !== t))} />
+          {t} or more
+        </label>
+      ))}
+      <div className="bsheet__actions">
+        {onBack && (
+          <button className="button button--quiet" onClick={onBack}>
+            Back
+          </button>
+        )}
+        <button className="button" onClick={() => onDone(reached)}>
+          Put it on
+        </button>
+      </div>
+    </>
+  )
+}
+
+/** Which unit a spell, prayer or command goes on. */
+function TargetPicker({ units, option, onPick }: { units: AosGameUnit[]; option: BuffOption; onPick: (unitId: string, o: { thresholds?: string[] }) => void }) {
+  const [unitId, setUnitId] = useState<string | null>(null)
+  if (unitId && option.thresholds.length > 0) return <Thresholds option={option} onDone={(thresholds) => onPick(unitId, { thresholds })} onBack={() => setUnitId(null)} />
+  return (
+    <ul className="bsheet__options">
+      {units.map((u) => (
+        <li key={u.id}>
+          <button className="bsheet__option tap" onClick={() => (option.thresholds.length > 0 ? setUnitId(u.id) : onPick(u.id, {}))}>
+            <span>{u.name}</span>
+            <span className="muted">{u.modelsMax === 1 ? 'hero / single' : `${u.models} models`}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+// --- magic ------------------------------------------------------------------------------
+
+function MagicTab({ options, onCast, onSummon }: { options: MagicOption[]; onCast: (m: MagicOption) => void; onSummon: (s: Datasheet) => void }) {
+  if (options.length === 0) return <p className="muted">This army knows no spells or prayers. Pick lores in the list.</p>
+  return (
+    <>
+      {(['spell', 'prayer'] as const).map((kind) => {
+        const here = options.filter((o) => o.kind === kind)
+        if (here.length === 0) return null
+        return (
+          <section key={kind}>
+            <h3 className="aosgame__group">{kind === 'spell' ? 'Spells' : 'Prayers'}</h3>
+            {here.map((m) => (
+              <article key={`${m.source}:${m.ability.id}`} className="ucard">
+                <details>
+                  <summary className="rulerow tap">
+                    <span className="rulerow__name">{m.ability.name}</span>
+                    {m.ability.value !== undefined && (
+                      <span className="ucard__tag">
+                        {kind === 'spell' ? 'cast' : 'chant'} {m.ability.value}
+                      </span>
+                    )}
+                    <span className="rulerow__who muted">
+                      {m.source}
+                      {m.casters.length > 0 ? ` · ${m.casters.join(', ')}` : ' · nobody alive can use it'}
+                    </span>
+                  </summary>
+                  <Marked text={m.ability.text} />
+                </details>
+                {(m.buff || m.summons.length > 0) && (
+                  <div className="ucard__actions">
+                    {m.buff && (
+                      <button className="chipbtn chipbtn--add" onClick={() => onCast(m)}>
+                        On a unit…
+                      </button>
+                    )}
+                    {m.summons.map((s) => (
+                      <button key={s.id} className="chipbtn chipbtn--add" onClick={() => onSummon(s)}>
+                        Summon {s.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </article>
+            ))}
+          </section>
+        )
+      })}
+    </>
+  )
+}
+
+// --- commands ---------------------------------------------------------------------------
+
+function CommandsTab({ game, list, book, onUse }: { game: Game; list: AosList; book: AosBook; onUse: (a: Ability) => void }) {
+  const options = commandOptions(game, list, book)
+  if (options.length === 0) return <p className="muted">No commands in this faction's data. Press Update on the faction under Data.</p>
+  const now = options.filter((o) => o.now)
+  const later = options.filter((o) => !o.now)
+  const row = (o: (typeof options)[number]) => (
+    <article key={o.ability.id} className={`ucard${o.used ? ' ucard--used' : ''}`}>
+      <div className="rulerow">
+        <details className="rulerow__text">
+          <summary className="tap">
+            <span className="rulerow__name">{o.ability.name}</span>
+            <span className="ucard__tag">{o.cost} CP</span>
+            <span className="rulerow__who muted">{o.ability.timing}</span>
+          </summary>
+          <Marked text={o.ability.text} />
+        </details>
+        <button className="button rulerow__use" disabled={o.used || game.commandPoints < o.cost} onClick={() => onUse(o.ability)}>
+          {o.used ? 'Used' : `Use −${o.cost}`}
+        </button>
+      </div>
+    </article>
+  )
+  return (
+    <>
+      <p className="muted">Commands cost command points. Each one can be used once per phase by the army, and a unit can use one command per phase.</p>
+      <h3 className="aosgame__group">Now</h3>
+      {now.length === 0 ? <p className="muted">None for this phase.</p> : now.map(row)}
+      <details className="aosgame__gone">
+        <summary className="tap">Other phases ({later.length})</summary>
+        {later.map(row)}
+      </details>
+    </>
+  )
+}
+
+// --- army -------------------------------------------------------------------------------
+
+function ArmyTab({ game, list, book, onChange, unitName }: { game: Game; list: AosList; book: AosBook; onChange: (g: Game) => void; unitName: (id: string) => string }) {
   const states = armyStates(list, book)
-  if (states.length === 0) return <p className="muted">This army has no army-wide options to switch on.</p>
+  const gifts = list.enhancements.flatMap((e) => enhancementsOf(list, book, e.unitId).filter((a) => a.name === e.name).map((a) => ({ a, bearer: unitName(e.unitId) })))
   return (
     <>
       {states.map(({ ability, choices }) => {
         const used = game.counters[ability.name] ?? 0
         return (
-          <section key={ability.id} className="aosgame__state">
+          <section key={ability.id} className="ucard">
             <h3>{ability.name}</h3>
-            <p className="muted">Switched on for every unit of the army until you switch it off.</p>
             <div className="aosgame__counter">
               <span>Used this battle</span>
-              <button className="button button--quiet" aria-label={`${ability.name}: one use fewer`} onClick={() => onChange({ ...game, counters: { ...game.counters, [ability.name]: Math.max(0, used - 1) } })}>
+              <button className="aosbar__step tap" aria-label={`${ability.name}: one use fewer`} onClick={() => onChange({ ...game, counters: { ...game.counters, [ability.name]: Math.max(0, used - 1) } })}>
                 −
               </button>
               <strong>{used}</strong>
-              <button className="button button--quiet" aria-label={`${ability.name}: one use more`} onClick={() => onChange({ ...game, counters: { ...game.counters, [ability.name]: used + 1 } })}>
+              <button className="aosbar__step tap" aria-label={`${ability.name}: one use more`} onClick={() => onChange({ ...game, counters: { ...game.counters, [ability.name]: used + 1 } })}>
                 +
               </button>
             </div>
+            <p className="muted">Switched on for every unit until switched off. Switching one on counts a use.</p>
             <ul className="aosgame__choices">
               {choices.map((choice) => {
                 const key = `${ability.name}::${choice}`
@@ -227,13 +669,12 @@ function ArmyStates({ game, list, book, onChange }: { game: Game; list: AosList;
                 return (
                   <li key={choice}>
                     <button
-                      className={`button ${on ? '' : 'button--quiet'} aosgame__choice`}
+                      className={`chipbtn aosgame__choice${on ? ' chipbtn--on' : ''}`}
                       aria-pressed={on}
                       onClick={() =>
                         onChange({
                           ...game,
                           active: on ? game.active.filter((k) => k !== key) : [...game.active, key],
-                          // Switching one on is a use of the ability.
                           counters: on ? game.counters : { ...game.counters, [ability.name]: used + 1 },
                         })
                       }
@@ -252,136 +693,14 @@ function ArmyStates({ game, list, book, onChange }: { game: Game; list: AosList;
           </section>
         )
       })}
-    </>
-  )
-}
-
-function buffLabel(buff: AosBuff): string {
-  return `${buff.choice ?? buff.rule}${buff.thresholds?.length ? ` (${buff.thresholds.join(', ')})` : ''}`
-}
-
-function UnitCard({
-  game,
-  unit,
-  list,
-  book,
-  onChange,
-  onBuff,
-  onRemoveBuff,
-}: {
-  game: Game
-  unit: AosGameUnit
-  list: AosList
-  book: ReturnType<typeof bookOf>
-  onChange: (c: Partial<AosGameUnit>) => void
-  onBuff: (option: BuffOption, o: { thresholds?: string[]; duration?: AosDuration }) => void
-  onRemoveBuff: (id: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const [picking, setPicking] = useState(false)
-  const sheet = sheetFor(book, unit)
-  const view = unitView(game, unit, book, list)
-  const health = Number(sheet?.stats[0]?.w ?? 1)
-  const single = unit.modelsMax === 1
-  const rows = (kind: 'ranged' | 'melee') => (sheet?.weapons ?? []).filter((w) => w.kind === kind).map((profile) => ({ profile, count: unit.models }))
-  return (
-    <article className={`aosgame__unit${unit.destroyed ? ' aosgame__unit--gone' : ''}`}>
-      <div className="aosgame__unitHead">
-        <button className="aosgame__name tap" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <strong>{unit.name}</strong>
-          <span className="muted">{single ? `${health - unit.damage}/${health} health` : `${unit.models}/${unit.modelsMax} models`}</span>
-        </button>
-        <div className="aosgame__steppers">
-          {single ? (
-            <>
-              <button className="button button--quiet" aria-label={`${unit.name}: one damage`} onClick={() => onChange({ damage: Math.min(health, unit.damage + 1), destroyed: unit.damage + 1 >= health })}>
-                −1
-              </button>
-              <button className="button button--quiet" aria-label={`${unit.name}: heal one`} onClick={() => onChange({ damage: Math.max(0, unit.damage - 1), destroyed: false })}>
-                +1
-              </button>
-            </>
-          ) : (
-            <>
-              <button className="button button--quiet" aria-label={`${unit.name}: one model slain`} onClick={() => onChange({ models: Math.max(0, unit.models - 1), destroyed: unit.models - 1 <= 0 })}>
-                −1
-              </button>
-              <button className="button button--quiet" aria-label={`${unit.name}: one model back`} onClick={() => onChange({ models: Math.min(unit.modelsMax, unit.models + 1), destroyed: false })}>
-                +1
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {sheet && <StatStrip stats={sheet.stats} game="aos" mods={view.mods} {...(single ? { wounds: { current: health - unit.damage, total: health } } : {})} />}
-
-      <div className="aosgame__toggles">
-        <button className={`button ${unit.charged ? '' : 'button--quiet'}`} aria-pressed={unit.charged} onClick={() => onChange({ charged: !unit.charged })}>
-          {unit.charged ? '✓ Charged' : 'Charged'}
-        </button>
-        {view.situations.map((s) => {
-          const on = unit.situations.includes(s.rule)
-          return (
-            <button
-              key={s.rule}
-              className={`button ${on ? '' : 'button--quiet'}`}
-              aria-pressed={on}
-              title={s.when}
-              onClick={() => onChange({ situations: on ? unit.situations.filter((x) => x !== s.rule) : [...unit.situations, s.rule] })}
-            >
-              {on ? '✓ ' : ''}
-              {s.rule}: in range
-            </button>
-          )
-        })}
-      </div>
-
-      {(unit.buffs.length > 0 || view.notes.length > 0) && (
-        <ul className="aosgame__buffs">
-          {unit.buffs.map((buff) => (
-            <li key={buff.id} className="aosgame__buff">
-              <span>
-                <strong>{buffLabel(buff)}</strong> <span className="muted">· {buff.source} · {DURATION_LABELS[buff.duration]}</span>
-              </span>
-              <button className="aosgame__remove tap" aria-label={`Remove ${buffLabel(buff)}`} onClick={() => onRemoveBuff(buff.id)}>
-                ×
-              </button>
-            </li>
-          ))}
-          {view.notes.map((note) => (
-            <li key={note} className="aosgame__note">
-              {note}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {picking ? (
-        <BuffPicker
-          options={buffOptions(game, list, book, unit.id)}
-          onPick={(option, o) => {
-            onBuff(option, o)
-            setPicking(false)
-          }}
-          onClose={() => setPicking(false)}
-        />
-      ) : (
-        <button className="button aosgame__add" onClick={() => setPicking(true)}>
-          + Buff
-        </button>
-      )}
-
-      {open && sheet && (
-        <div className="aosgame__sheet">
-          <WeaponTable title="Ranged weapons" rows={rows('ranged')} game="aos" mods={view.mods} grants={view.grants} />
-          <WeaponTable title="Melee weapons" rows={rows('melee')} game="aos" mods={view.mods} grants={view.grants} />
-          {view.mods.filter((m) => m.target === 'unit').length > 0 && <ModList mods={view.mods.filter((m) => m.target === 'unit')} />}
+      {gifts.length > 0 && (
+        <section className="ucard">
+          <h3>Enhancements</h3>
           <dl className="sheet__abilities">
-            {sheet.abilities.map((a) => (
+            {gifts.map(({ a, bearer }) => (
               <div key={a.id}>
                 <dt>
-                  {a.name} <AbilityChips ability={a} />
+                  ✦ {a.name} <span className="muted">— {bearer}</span> <AbilityChips ability={a} />
                 </dt>
                 <dd>
                   <Marked text={a.text} />
@@ -389,64 +708,32 @@ function UnitCard({
               </div>
             ))}
           </dl>
-        </div>
+        </section>
       )}
-    </article>
+      {states.length === 0 && gifts.length === 0 && <p className="muted">No army-wide options or enhancements in this list.</p>}
+    </>
   )
 }
 
-/** The buffs a unit can take, by where they come from; a rule with a stronger roll asks which was reached. */
-function BuffPicker({ options, onPick, onClose }: { options: BuffOption[]; onPick: (o: BuffOption, x: { thresholds?: string[] }) => void; onClose: () => void }) {
-  const [chosen, setChosen] = useState<BuffOption | null>(null)
-  const [reached, setReached] = useState<string[]>([])
-  const sources = [...new Set(options.map((o) => o.source))]
-  if (chosen)
-    return (
-      <div className="aoslist__picker">
-        <div className="aoslist__pickerHead">
-          <strong>{chosen.label}</strong>
-          <button className="button button--quiet" onClick={() => setChosen(null)}>
-            Back
-          </button>
-        </div>
-        <p className="muted">What was rolled?</p>
-        {chosen.thresholds.map((t) => (
-          <label key={t} className="aosgame__check">
-            <input type="checkbox" checked={reached.includes(t)} onChange={(e) => setReached(e.target.checked ? [...reached, t] : reached.filter((x) => x !== t))} />
-            {t} or more
-          </label>
-        ))}
-        <button className="button" onClick={() => onPick(chosen, { thresholds: reached })}>
-          Put it on
-        </button>
-      </div>
-    )
+// --- this phase -----------------------------------------------------------------------------
+
+function PhaseTab({ cues, phase }: { cues: ReturnType<typeof phaseCues>; phase: string }) {
+  if (cues.length === 0) return <p className="muted">Nothing of your army's to use in the {phase.toLowerCase()}.</p>
   return (
-    <div className="aoslist__picker">
-      <div className="aoslist__pickerHead">
-        <strong>Put a buff on</strong>
-        <button className="button button--quiet" onClick={onClose}>
-          Close
-        </button>
-      </div>
-      {options.length === 0 && <p className="muted">Nothing in this army buffs this unit.</p>}
-      {sources.map((source) => (
-        <div key={source}>
-          <p className="aosgame__source">{source}</p>
-          <ul className="aosgame__options">
-            {options
-              .filter((o) => o.source === source)
-              .map((o) => (
-                <li key={o.key}>
-                  <button className="aosgame__option tap" onClick={() => (o.thresholds.length > 0 ? setChosen(o) : onPick(o, {}))}>
-                    <span>{o.label}</span>
-                    <span className="muted">{DURATION_LABELS[o.duration]}</span>
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </div>
+    <>
+      {cues.map((cue) => (
+        <article key={`${cue.who}:${cue.ability.name}`} className="ucard">
+          <details>
+            <summary className="rulerow tap">
+              <span className="rulerow__name">{cue.ability.name}</span>
+              <span className="rulerow__who muted">
+                {cue.who} · {cue.ability.timing}
+              </span>
+            </summary>
+            <Marked text={cue.ability.text} />
+          </details>
+        </article>
       ))}
-    </div>
+    </>
   )
 }

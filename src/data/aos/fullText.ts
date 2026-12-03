@@ -33,6 +33,46 @@ function divAt(html: string, start: number): string {
   return html.slice(start)
 }
 
+/** One block's name and body, the body as the export would give it. */
+function blockParts(html: string, start: number, openTag: string): { name: string; body: string } | undefined {
+  const whole = divAt(html, start)
+  const inner = whole.slice(openTag.length, -'</div>'.length)
+  const name = /^\s*<b>([\s\S]*?)<span class="ShowFluff">/i.exec(inner)
+  if (!name) return undefined
+  let body = inner.slice(name[0].length).replace(/^\s*:?\s*<\/span>\s*<\/b>/i, '')
+  body = body.replace(/^\s*<span class="ShowFluff[^"]*">[\s\S]*?<\/span>/i, '')
+  body = body.replace(/^\s*(<div><br><\/div>|<br\s*\/?>)\s*/i, '').trim()
+  return { name: name[1]!.replace(/<[^>]+>/g, '').trim(), body }
+}
+
+export type CommandBlock = { name: string; timing: string; cost: number; html: string }
+
+/**
+ * The commands on a rules page (the core rules' Rally, All-out Attack…): the
+ * blocks whose header carries a command-point cost. The header gives the
+ * timing; the first block of a name wins (the page repeats some in summaries).
+ */
+export function commandBlocks(html: string): CommandBlock[] {
+  const out: CommandBlock[] = []
+  const open = /<div[^>]*class="abBody[^"]*"[^>]*>/gi
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const tableAt = html.lastIndexOf('<table', m.index)
+    const header = tableAt === -1 ? '' : html.slice(tableAt, m.index)
+    const cost = /class="abCommandPointsN">\s*(\d+)\s*</i.exec(header)
+    const timing = /class="abHeader"[^>]*>([\s\S]*?)<\/td>/i.exec(header)
+    if (!cost || !timing) continue
+    const parts = blockParts(html, m.index, m[0])
+    if (!parts || out.some((c) => c.name === parts.name)) continue
+    out.push({
+      name: parts.name,
+      timing: timing[1]!.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+      cost: Number(cost[1]),
+      html: parts.body,
+    })
+  }
+  return out
+}
+
 /**
  * Every ability block on a page, by name: the description as the export would
  * give it (the name and the flavour text taken off, the block's own `<div>`

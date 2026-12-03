@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abilityBlocks, battleProfilePoints, isCut, pagesToComplete, fullTextKey } from './fullText'
+import { abilityBlocks, battleProfilePoints, commandBlocks, isCut, pagesToComplete, fullTextKey } from './fullText'
 
 // Invented markup in the site's shape — no game data.
 const block = (name: string, body: string) =>
@@ -53,5 +53,24 @@ describe('points from the battle profiles on a faction page', () => {
     expect(points.get(fullTextKey('Shiny Blade'))).toBe(10)
     expect(points.get(fullTextKey('hymns of blood'))).toBe(15)
     expect(points.size).toBe(4)
+  })
+})
+
+describe('commands from the core rules page', () => {
+  // Invented markup in the site's shape — no game data.
+  const command = (timing: string, cost: string | null, name: string, body: string) =>
+    `<table><tbody><tr><td class="abHeader" bgcolor="#123"><img class="abLogo" src="/x.png">${timing}</td><td></td>${cost ? `<td><div class="abCommandPoints"><div class="abCommandPointsN">${cost}</div></div></td>` : ''}</tr></tbody></table><div style="border-color:#123" class="abBody abNoReaction"><b>${name}<span class="ShowFluff">:</span></b> <span class="ShowFluff legend4">Flavour.<br><div class="spc"></div></span><div><br></div>${body}</div>`
+  const page = [
+    command('Any Hero Phase', '1', 'RALLY UP', '<b>Effect:</b> Heal.'),
+    command('Passive', null, 'NOT A COMMAND', '<b>Effect:</b> Nothing.'),
+    command('Reaction: You declared an <span class="kwb">ATTACK</span> ability', '1', 'ALL IN', '<b>Effect:</b> Add 1 to hit rolls.'),
+    command('Any Hero Phase', '1', 'RALLY UP', '<b>Effect:</b> Heal again.'),
+  ].join('<p>x</p>')
+
+  it('reads each command once, with its timing and cost, leaving other rules out', () => {
+    expect(commandBlocks(page)).toEqual([
+      { name: 'RALLY UP', timing: 'Any Hero Phase', cost: 1, html: '<b>Effect:</b> Heal.' },
+      { name: 'ALL IN', timing: 'Reaction: You declared an ATTACK ability', cost: 1, html: '<b>Effect:</b> Add 1 to hit rolls.' },
+    ])
   })
 })

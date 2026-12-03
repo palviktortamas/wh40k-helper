@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AosRuleGroup, Datasheet } from '@/data/model'
 import type { AosList } from './types'
-import { addBuff, advance, buffOptions, newAosGame, unitView, phaseCues } from './game'
+import { addBuff, advance, back, banish, buffOptions, commandBuff, commandOptions, enhancementsOf, magicOptions, newAosGame, summon, unitView, phaseCues, useCommand } from './game'
 import type { AosBook } from './army'
 
 // Invented warscrolls and rules — no game data.
@@ -188,5 +188,83 @@ describe('an Age of Sigmar game', () => {
     const g = newAosGame(artList, artBook, { opponentName: 'Rival', factionName: 'x', first: 'mine' })
     expect(unitView(g, g.units.find((u) => u.id === 'q')!, artBook, artList).notes).toEqual(['Re-roll charge rolls'])
     expect(unitView(g, g.units.find((u) => u.id === 'd')!, artBook, artList).notes).toEqual([])
+  })
+})
+
+describe('at the table, beyond the buffs', () => {
+  const spirit = { ...dancers, id: 'aos:9', name: 'Blade Spirit', role: 'Manifestation', abilities: [], pricing: undefined, stats: [{ name: 'Blade Spirit', m: '8"', sv: '4+', oc: '0', w: '7', invSv: '6+' }] } as unknown as Datasheet
+  const summonLore = {
+    type: 'Manifestation Lore',
+    name: 'Spirits',
+    abilities: [{ id: 'g7', name: 'Summon Blade Spirit', kind: 'faction' as const, timing: 'Your Hero Phase', phase: 'Hero Phase', valueType: 'Spell', value: 6, keywords: ['Spell', 'Summon'], text: '__Declare:__ Pick a friendly **WIZARD** to cast this spell.\n\n__Effect:__ Set up a Blade Spirit wholly within 12" of the caster.' }],
+  }
+  const rally = { id: 'core:rally', name: 'Rally', kind: 'core' as const, timing: 'Any Hero Phase', phase: 'Hero Phase', value: 1, valueType: 'Command', text: '__Effect:__ Heal.' }
+  const allOut = { id: 'core:all', name: 'All-out Attack', kind: 'core' as const, timing: 'Reaction: You declared an ATTACK ability', value: 1, valueType: 'Command', text: '__Effect:__ Add 1 to hit rolls for attacks made as part of that **ATTACK** ability.' }
+  const wizard = { ...queen, id: 'aos:3', name: 'Shadow Seer', keywords: ['HERO', 'INFANTRY', 'WIZARD (1)'] } as unknown as Datasheet
+  const artefact = { id: 'g6', name: 'Bitter Brew', kind: 'faction' as const, timing: 'Your Hero Phase', phase: 'Hero Phase', text: '__Declare:__ Pick a visible friendly unit wholly within 12" of this unit to be the target.\n\n__Effect:__ Roll a dice. On a 3+, ignore negative modifiers to save rolls for the target until the start of your next turn.' }
+  const fullBook: AosBook = { ...book, sheets: [dancers, queen, wizard, spirit], groups: [...book.groups, summonLore, { type: 'Artefacts of Power', name: 'Gifts', description: 'HERO only', abilities: [artefact] }], commands: [rally, allOut] }
+  const fullList: AosList = {
+    ...list,
+    manifestationLore: 'Spirits',
+    regiments: [{ ...list.regiments[0]!, units: [...list.regiments[0]!.units, { id: 'w', sheetId: wizard.id }] }],
+    enhancements: [{ table: 'Artefacts of Power', name: 'Bitter Brew', unitId: 'q' }],
+  }
+  const begin = () => newAosGame(fullList, fullBook, { opponentName: 'Rival', factionName: 'x', first: 'mine' })
+
+  it('goes back a phase to how the game was', () => {
+    let g = advance(begin()) // hero phase
+    g = { ...g, commandPoints: 2 }
+    g = advance(g) // movement
+    expect(g.phase).toBe('movement')
+    g = back(g)
+    expect([g.phase, g.commandPoints]).toEqual(['hero', 2])
+    g = back(g)
+    expect(g.phase).toBe('start')
+    expect(back(g)).toBe(g) // nothing further back
+  })
+
+  it('spends command points on a command, once per phase', () => {
+    let g = advance(begin())
+    const options = commandOptions(g, fullList, fullBook)
+    expect(options.map((o) => [o.ability.name, o.cost, o.now])).toEqual([
+      ['Rally', 1, true],
+      ['All-out Attack', 1, true],
+    ])
+    g = useCommand(g, options[0]!.ability)
+    expect(g.commandPoints).toBe(3)
+    expect(commandOptions(g, fullList, fullBook)[0]!.used).toBe(true)
+    g = advance(g)
+    expect(commandOptions(g, fullList, fullBook)[0]!.used).toBe(false)
+  })
+
+  it('puts a command\'s change on a unit', () => {
+    const g = advance(begin())
+    const option = commandBuff(commandOptions(g, fullList, fullBook)[1]!.ability)
+    const after = addBuff(g, 'd', option)
+    expect(unitView(after, after.units.find((u) => u.id === 'd')!, fullBook).mods.filter((m) => !m.when || m.met).map((m) => `${m.stat} ${m.value}`)).toEqual(['HIT +1'])
+  })
+
+  it('lists spells and prayers with who can cast them, and what a spell summons', () => {
+    const magic = magicOptions(begin(), fullList, fullBook)
+    expect(magic.map((m) => [m.ability.name, m.kind, m.casters, m.summons.map((s) => s.name)])).toEqual([
+      ['Hymn of Murder', 'prayer', ['Blade Queen'], []],
+      ['Summon Blade Spirit', 'spell', ['Shadow Seer'], ['Blade Spirit']],
+    ])
+    expect(magic[0]!.buff?.label).toBe('Hymn of Murder')
+  })
+
+  it('summons a manifestation as a unit, and banishes it', () => {
+    let g = summon(begin(), spirit.id, fullBook)
+    const m = g.units.find((u) => u.sheetId === spirit.id)!
+    expect(m).toMatchObject({ name: 'Blade Spirit', manifestation: true, models: 1 })
+    g = banish(g, m.id)
+    expect(g.units.some((u) => u.sheetId === spirit.id)).toBe(false)
+  })
+
+  it('names an enhancement by the unit that carries it, and offers it as a buff', () => {
+    const g = begin()
+    expect(enhancementsOf(fullList, fullBook, 'q').map((a) => a.name)).toEqual(['Bitter Brew'])
+    const option = buffOptions(g, fullList, fullBook, 'd').find((o) => o.label === 'Bitter Brew')
+    expect(option?.source).toBe('Bitter Brew — Blade Queen')
   })
 })

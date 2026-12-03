@@ -17,10 +17,12 @@ import { CHARGED, readEffects, type AosEffect, type AosRuleEffects } from './eff
 import type { AosList, AosUnit } from './types'
 import {
   AOS_COMMAND_POINTS,
+  AOS_HISTORY_DEPTH,
   AOS_PHASE_OF_ABILITY,
   AOS_PHASES,
   type AosBuff,
   type AosGame,
+  type AosGameSnapshot,
   type AosGameUnit,
   type AosRuleRef,
   type Whose,
@@ -89,6 +91,7 @@ export function advance(game: AosGame, firstNextRound?: Whose): AosGame {
     next = { ...game, phase: 'start', round: game.round + 1, turn: first, turnInRound: 1, commandPoints: AOS_COMMAND_POINTS }
   }
   const turnEnded = next.turn !== game.turn || next.round !== game.round
+  const { history = [], ...before } = game
   return {
     ...next,
     units: next.units.map((u) => ({
@@ -96,9 +99,85 @@ export function advance(game: AosGame, firstNextRound?: Whose): AosGame {
       buffs: u.buffs.filter((b) => !lapsed(b, game, next)),
       ...(turnEnded ? { charged: false } : {}),
     })),
+    // Each command once per phase: a new phase, a clean slate.
+    commandsUsed: [],
+    history: [...history, before as AosGameSnapshot].slice(-AOS_HISTORY_DEPTH),
     updatedAt: Date.now(),
   }
 }
+
+/** Back to how the game was before the last phase change; the game itself when there is none. */
+export function back(game: AosGame): AosGame {
+  const history = game.history ?? []
+  const previous = history[history.length - 1]
+  if (!previous) return game
+  return { ...previous, history: history.slice(0, -1), updatedAt: Date.now() }
+}
+
+// --- manifestations ---------------------------------------------------------------
+
+const isManifestation = (sheet: Datasheet) => /manifestation|endless spell/i.test(sheet.role ?? '')
+
+/** A manifestation set up during the game: a unit of its own until it is banished. */
+export function summon(game: AosGame, sheetId: string, book: AosBook): AosGame {
+  const unit = { ...gameUnit({ id: `m-${newId()}`, sheetId }, book), manifestation: true }
+  return { ...game, units: [...game.units, unit], updatedAt: Date.now() }
+}
+
+export const banish = (game: AosGame, unitId: string): AosGame => ({
+  ...game,
+  units: game.units.filter((u) => u.id !== unitId),
+  updatedAt: Date.now(),
+})
+
+/** The manifestations a rule sets up, by the names its text gives. */
+const summonsOf = (ability: Ability, book: AosBook): Datasheet[] =>
+  book.sheets.filter((s) => isManifestation(s) && ability.text.includes(s.name))
+
+// --- commands ---------------------------------------------------------------------
+
+export type CommandOption = {
+  ability: Ability
+  cost: number
+  source: string
+  /** It belongs to this phase of this turn, or it is a reaction (any time it is called for). */
+  now: boolean
+  /** Already used by the army in this phase. */
+  used: boolean
+}
+
+/** The core rules' commands and the army's own, with whether they fit the moment. */
+export function commandOptions(game: AosGame, list: AosList, book: AosBook): CommandOption[] {
+  const own = listRules(list, book, game).filter(({ ability }) => ability.valueType === 'Command')
+  return [...(book.commands ?? []).map((ability) => ({ source: 'Core rules', ability })), ...own].map(({ source, ability }) => {
+    const reaction = /^reaction\b/i.test(ability.timing ?? '')
+    const phase = AOS_PHASE_OF_ABILITY[ability.phase ?? '']
+    return {
+      ability,
+      cost: ability.value ?? 0,
+      source,
+      now: reaction || (phase === game.phase && forTurn(ability.timing, game.turn)),
+      used: (game.commandsUsed ?? []).includes(ability.name),
+    }
+  })
+}
+
+/** Spends a command's points and marks it used for this phase. */
+export const useCommand = (game: AosGame, ability: Ability): AosGame => ({
+  ...game,
+  commandPoints: game.commandPoints - (ability.value ?? 0),
+  commandsUsed: [...(game.commandsUsed ?? []), ability.name],
+  updatedAt: Date.now(),
+})
+
+/** A command's change, to put on the unit that used it (All-out Attack's +1 to hit). */
+export function commandBuff(ability: Ability): BuffOption {
+  const e = readEffects(ability)
+  return { key: `c:${ability.id}`, label: ability.name, source: 'Command', ref: { kind: 'command', abilityId: ability.id }, ability, thresholds: e.thresholds.map((t) => t.label), duration: 'phase' }
+}
+
+/** Whether a command has a change the app can put on a unit. */
+export const commandChangesNumbers = (ability: Ability): boolean => readable(readEffects(ability))
 
 // --- what can be put on a unit ------------------------------------------------
 
@@ -117,16 +196,86 @@ export type BuffOption = {
 
 const readable = (e: AosRuleEffects) => e.base.length > 0 || e.thresholds.length > 0 || e.choices.some((c) => c.effects.length > 0)
 
-/** The faction rules the list carries: traits always, the chosen formation, lores and enhancements. */
-function listRules(list: AosList, book: AosBook): { source: string; ability: Ability }[] {
+/**
+ * The faction rules the list carries: traits always, the chosen formation,
+ * lores and enhancements. An enhancement's source names its bearer.
+ */
+function listRules(list: AosList, book: AosBook, game?: AosGame): { source: string; type: string; ability: Ability }[] {
   const options = factionOptions(book.groups)
   const picked = [list.formation, list.spellLore, list.prayerLore, list.manifestationLore].filter(Boolean)
   const groups = [...options.traits, ...book.groups.filter((g) => picked.includes(g.name) && g.type !== 'Battle Traits')]
   const enhancements = list.enhancements.flatMap((e) => {
     const a = options.enhancementTables.find((t) => t.table === e.table)?.options.find((o) => o.name === e.name)
-    return a ? [{ source: e.table, ability: a }] : []
+    const bearer = game?.units.find((u) => u.id === e.unitId)?.name
+    return a ? [{ source: bearer ? `${a.name} — ${bearer}` : e.table, type: e.table, ability: a }] : []
   })
-  return [...groups.flatMap((g) => g.abilities.map((ability) => ({ source: g.name, ability }))), ...enhancements]
+  return [...groups.flatMap((g) => g.abilities.map((ability) => ({ source: g.name, type: g.type, ability }))), ...enhancements]
+}
+
+/** The enhancements the list gives one unit. */
+export function enhancementsOf(list: AosList, book: AosBook, unitId: string): Ability[] {
+  const tables = factionOptions(book.groups).enhancementTables
+  return list.enhancements
+    .filter((e) => e.unitId === unitId)
+    .flatMap((e) => tables.find((t) => t.table === e.table)?.options.find((o) => o.name === e.name) ?? [])
+}
+
+// --- magic ---------------------------------------------------------------------------
+
+export type MagicOption = {
+  ability: Ability
+  kind: 'spell' | 'prayer'
+  /** The lore's or the unit's name. */
+  source: string
+  /** The units that can cast or chant it now. */
+  casters: string[]
+  /** The manifestations it sets up. */
+  summons: Datasheet[]
+  /** Its change on a friendly unit, when it has one the app reads. */
+  buff?: BuffOption
+}
+
+const hasKeyword = (sheet: Datasheet | undefined, word: string) => (sheet?.keywords ?? []).some((k) => k.toUpperCase().startsWith(word))
+
+function magicKind(ability: Ability, groupType?: string): 'spell' | 'prayer' | undefined {
+  const words = [ability.valueType ?? '', ...(ability.keywords ?? [])].map((w) => w.toLowerCase())
+  if (words.includes('prayer')) return 'prayer'
+  if (words.includes('spell')) return 'spell'
+  if (groupType === 'Prayer Lore') return 'prayer'
+  if (groupType === 'Spell Lore' || groupType === 'Manifestation Lore') return /\bchanting roll\b/i.test(ability.text) ? 'prayer' : 'spell'
+  return undefined
+}
+
+function buffOf(ability: Ability, source: string, ref: AosRuleRef): BuffOption | undefined {
+  const e = readEffects(ability)
+  if (e.target === 'enemy' || e.armyState || !readable(e)) return undefined
+  return { key: `${ref.kind}:${ability.id}`, label: ability.name, source, ref, ability, thresholds: e.thresholds.map((t) => t.label), duration: e.duration === 'passive' ? 'turn' : e.duration }
+}
+
+/** The army's spells and prayers: its lores' (known by its wizards and priests) and its units' own. */
+export function magicOptions(game: AosGame, list: AosList, book: AosBook): MagicOption[] {
+  const out: MagicOption[] = []
+  const alive = game.units.filter((u) => !u.destroyed)
+  const named = (word: string) => alive.filter((u) => hasKeyword(sheetOf(book, u.sheetId), word)).map((u) => u.name)
+  for (const { source, type, ability } of listRules(list, book, game)) {
+    if (!/lore/i.test(type)) continue
+    const kind = magicKind(ability, type)
+    if (!kind) continue
+    const ref: AosRuleRef = { kind: 'faction', abilityId: ability.id }
+    const buff = buffOf(ability, source, ref)
+    out.push({ ability, kind, source, casters: named(kind === 'spell' ? 'WIZARD' : 'PRIEST'), summons: summonsOf(ability, book), ...(buff ? { buff } : {}) })
+  }
+  for (const unit of alive) {
+    const sheet = sheetOf(book, unit.sheetId)
+    for (const ability of sheet?.abilities ?? []) {
+      const kind = magicKind(ability)
+      if (!kind || out.some((m) => m.ability.id === ability.id)) continue
+      const ref: AosRuleRef = { kind: 'warscroll', sheetId: sheet!.id, abilityId: ability.id }
+      const buff = buffOf(ability, unit.name, ref)
+      out.push({ ability, kind, source: unit.name, casters: [unit.name], summons: summonsOf(ability, book), ...(buff ? { buff } : {}) })
+    }
+  }
+  return out
 }
 
 /** The buffs that can be put on one unit: its own, other units' that pick a friendly target, the list's rules. */
@@ -148,7 +297,7 @@ export function buffOptions(game: AosGame, list: AosList, book: AosBook, unitId:
       push({ key: `${sheet!.id}:${ability.id}`, label: ability.name, source: unit.name, ref: { kind: 'warscroll', sheetId: sheet!.id, abilityId: ability.id }, ability, thresholds: e.thresholds.map((t) => t.label), duration: e.duration })
     }
   }
-  const rules = listRules(list, book)
+  const rules = listRules(list, book, game)
   for (const { source, ability } of rules) {
     const e = readEffects(ability)
     if (e.target === 'enemy' || e.duration === 'passive' || e.armyState || !readable(e)) continue
@@ -197,6 +346,7 @@ export const removeBuff = (game: AosGame, unitId: string, buffId: string): AosGa
 
 function abilityOf(ref: AosRuleRef, book: AosBook): Ability | undefined {
   if (ref.kind === 'warscroll') return sheetOf(book, ref.sheetId)?.abilities.find((a) => a.id === ref.abilityId)
+  if (ref.kind === 'command') return [...(book.commands ?? []), ...book.groups.flatMap((g) => g.abilities)].find((a) => a.id === ref.abilityId)
   return book.groups.flatMap((g) => g.abilities).find((a) => a.id === ref.abilityId)
 }
 

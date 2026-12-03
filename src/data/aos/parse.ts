@@ -60,10 +60,12 @@ export type AosBundle = {
    * none. Absent on bundles saved before it was read.
    */
   profilePoints?: Record<string, number>
+  /** The core rules' commands, read from the core rules page at install (`commandBlocks`). */
+  coreCommands?: { name: string; timing: string; cost: number; html: string }[]
 }
 
 /** Bump when the parsed model changes: installed factions re-parse from their bundle. */
-export const AOS_PARSER_VERSION = 5
+export const AOS_PARSER_VERSION = 6
 
 /** The id an installed AoS faction goes by, beside BSData's catalogue ids. */
 export const aosCatalogueId = (factionId: string) => `aos:${factionId}`
@@ -259,6 +261,15 @@ function abilityOf(
   }
 }
 
+/** "Any Hero Phase", "Enemy Charge Phase", "End of Any Turn" → the export's phase name. */
+function phaseOfTiming(timing: string): string | undefined {
+  const t = timing.toLowerCase()
+  if (/\bstart of\b/.test(t)) return 'Start of Turn'
+  if (/\bend of\b/.test(t)) return 'End of Turn'
+  for (const phase of ['Hero', 'Movement', 'Shooting', 'Charge', 'Combat']) if (t.includes(`${phase.toLowerCase()} phase`)) return `${phase} Phase`
+  return undefined
+}
+
 /** A name written in capitals (a Regiment of Renown's abilities) reads like the others. */
 const shout = (name: string) => (name === name.toUpperCase() && /[A-Z]/.test(name) ? titleCase(name) : name)
 
@@ -419,11 +430,26 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
     aos: {
       version: bundle.version,
       ruleGroups: groups,
+      ...(bundle.coreCommands
+        ? {
+            commands: bundle.coreCommands.map((c) => ({
+              id: `core:${fullTextKey(c.name)}`,
+              name: titleCase(c.name),
+              kind: 'core' as const,
+              text: marked(c.html),
+              timing: c.timing,
+              ...(phaseOfTiming(c.timing) ? { phase: phaseOfTiming(c.timing)! } : {}),
+              value: c.cost,
+              valueType: 'Command',
+            })),
+          }
+        : {}),
       ...(() => {
         const missing = [
           ...(bundle.files.organisation === undefined ? ['Regiments of Renown'] : []),
           ...(bundle.files.subtypes === undefined ? ['who may take each enhancement'] : []),
           ...(bundle.profilePoints === undefined ? ['the points of formations, lores and enhancements'] : []),
+          ...(bundle.coreCommands === undefined ? ['the commands'] : []),
         ]
         return missing.length > 0 ? { missing } : {}
       })(),
