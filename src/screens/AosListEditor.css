@@ -1,0 +1,141 @@
+/* The Age of Sigmar list builder (AosListEditor.tsx). */
+.aoslist__name {
+  width: 100%;
+  font-size: 1.25rem;
+  font-weight: 700;
+  min-height: 44px;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.aoslist__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.5rem;
+}
+
+.aoslist__over {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.aoslist__limit {
+  margin-bottom: 0.75rem;
+}
+
+.aoslist__regiment {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.5rem 0.75rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.aoslist__regiment--general {
+  border-color: var(--accent);
+}
+
+.aoslist__units {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0 0 0 0.75rem;
+  border-left: 2px solid var(--border);
+}
+
+.aoslist__unit {
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.aoslist__unit--lead {
+  border-bottom: none;
+}
+
+.aoslist__unitHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+}
+
+.aoslist__unitName {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: none;
+  border: none;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  min-height: 44px;
+  flex: 1 1 12rem;
+  cursor: pointer;
+}
+
+.aoslist__unitActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.aoslist__unitActions .button {
+  min-height: 44px;
+}
+
+.aoslist__room {
+  margin: 0.375rem 0;
+  font-size: 0.875rem;
+}
+
+.aoslist__picker {
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.aoslist__pickerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+}
+
+.aoslist__choices {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.aoslist__choice label,
+.aoslist__choice select,
+.aoslist__pair select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+}
+
+.aoslist__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.aoslist__tableName {
+  margin: 0.75rem 0 0.25rem;
+  font-weight: 600;
+}
+
+.aoslist__rule > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.aoslist__built {
+  margin-top: 1.5rem;
+  font-size: 0.875rem;
+}

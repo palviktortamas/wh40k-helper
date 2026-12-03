@@ -40,8 +40,9 @@ export function newRoster(catalogue: CatalogueRecord, name: string, pointsLimit:
   }
 }
 
-export const listRosters = (): Promise<Roster[]> =>
-  db.rosters.orderBy('updatedAt').reverse().toArray()
+/** The 40k lists. Age of Sigmar lists share the table (`aos/store.ts`) and are left out here. */
+export const listRosters = async (): Promise<Roster[]> =>
+  (await db.rosters.orderBy('updatedAt').reverse().toArray()).filter((r) => (r as { game?: string }).game !== 'aos')
 
 export const getRoster = (id: string): Promise<Roster | undefined> => db.rosters.get(id)
 

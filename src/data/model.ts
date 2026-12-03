@@ -157,6 +157,47 @@ export type Datasheet = {
   regimentOptions?: string
   /** Age of Sigmar: the warscroll's notes ("This unit cannot be reinforced."). */
   notes?: string
+  /** Age of Sigmar: the rules the notes and the battle profile state, read for the list builder. */
+  aos?: AosProfile
+}
+
+/** What an Age of Sigmar battle profile says about building a list (`data/aos/parse.ts`). */
+export type AosProfile = {
+  /** "This HERO can join an eligible regiment as a Coven Matriarch" → "Coven Matriarch". */
+  joinsAs?: string
+  /** "This HERO can join Trugg's regiment" → the heroes (by name) whose regiment it may join. */
+  joinsRegimentOf?: string[]
+  /** "This unit can only be taken in X's regiment" → X. */
+  onlyInRegimentOf?: string
+  /** "can only be included in a … Army of Renown": not for a plain matched-play list. */
+  armyOfRenownOnly?: boolean
+  /** "legal for Matched Play … General's Handbook 2025-26": the season, "2025-26". */
+  season?: string
+  /** "You can include 1 unit of this type for each X in your army" → X. */
+  onePerUnitOf?: string
+  /** "You cannot include this unit and A or B in the same army" → A, B. */
+  excludes?: string[]
+  /** A non-hero's own regiment keywords ("Duardin, Infantry"), matched by heroes' options. */
+  profileKeywords?: string[]
+  /** A hero's regiment options, read (`aos/army.ts`). Absent for non-heroes. */
+  regiment?: RegimentOption[]
+  unique?: boolean
+  warmaster?: boolean
+  /** The unit size can be doubled (not single models, not unique, not "cannot be reinforced"). */
+  reinforceable?: boolean
+  /** A Regiment of Renown: its members as the battle profile lists them. */
+  renown?: { members: { label: string; count: string; sheetId?: string }[] }
+  /** Another faction's unit, in the bundle only as a member of a Regiment of Renown. */
+  renownOnly?: boolean
+}
+
+/** One item of a hero's regiment options: "0-1 Coven Matriarch", "Any AELF", "The Shadow Queen (required)". */
+export type RegimentOption = {
+  /** What it names: a keyword phrase, a unit name, or a role heroes join as. "non-" negates. */
+  selector: string
+  /** At most this many units by this item; absent means any number. */
+  max?: number
+  required?: boolean
 }
 
 export type Enhancement = {
@@ -203,7 +244,12 @@ export type ParsedCatalogue = {
   /** Which game the faction is for; absent means Warhammer 40,000 (BSData). */
   game?: GameId
   /** Age of Sigmar: the export's date and the faction's rules, grouped as the source files them. */
-  aos?: { version: string; ruleGroups: AosRuleGroup[] }
+  aos?: {
+    version: string
+    ruleGroups: AosRuleGroup[]
+    /** What an older install lacks and an Update brings ("Regiments of Renown"). */
+    missing?: string[]
+  }
 }
 
 export type GameId = '40k' | 'aos'
@@ -214,6 +260,8 @@ export type AosRuleGroup = {
   type: string
   /** Its own name: the formation's, the lore's ("Lore of Shadows"). */
   name: string
+  /** The group's own line, often who may take it ("HERO only"). */
+  description?: string
   abilities: Ability[]
 }
 

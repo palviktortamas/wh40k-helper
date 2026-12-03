@@ -2428,7 +2428,7 @@ unit's numbers** at the table and lapse by their own words (like 40k's `inEffect
   and the collection row with **no** download.
 
 ### Next (AoS)
-- **Stage 2 — list builder:** regiments (a hero + up to 3 units by `regimentOptions`; Coven
+- ~~Stage 2 — list builder~~ done (below). Was: regiments (a hero + up to 3 units by `regimentOptions`; Coven
   Matriarch, "(required)" companions like a monster that comes with its rider), the General,
   heroic trait + artefact (enhancements), battle formation, spell / prayer / manifestation lore,
   reinforced units, Regiments of Renown (`Warscrolls_RoRfactions.csv`, not yet fetched), points
@@ -2443,3 +2443,52 @@ unit's numbers** at the table and lapse by their own words (like 40k's `inEffect
   ("anointed"); counters on a unit (tokens). The owner asked to go through every Daughters of
   Khaine unit one by one — the inventory was done from the export on 2026-12-03 (regenerate it
   from the data; no names here).
+
+## Done 2026-12-03 - Age of Sigmar, stage 2: the list builder
+
+Rules read from Wahapedia's core rules, **Army Composition 2026-27** (current battlepack: General's
+Handbook 2026-27), not remembered: 1-5 regiments, each 1 HERO + 0-3 non-HERO units (0-4 in the
+general's); heroes may join another's regiment in place of a unit ("join an eligible regiment as a
+Coven Matriarch", or "join X's regiment"); a WARMASTER must be the general; reinforced = double
+size and points (never min-size 1, UNIQUE, or "cannot be reinforced"); UNIQUE once; one Regiment of
+Renown (its units never the general, no enhancements); auxiliary units any number, **+20 points
+cumulative per unit after the first** (errata), heroes with a required companion cannot be
+auxiliary; one faction terrain; one enhancement per table on an eligible non-unique unit, each once;
+up to one spell, prayer and manifestation lore; points limit, **no unit over half of it**;
+underspend by 50+ = +1 CP in round 1 (shown as info). Battle tactic cards are not in the builder.
+
+- Parser (`AOS_PARSER_VERSION` 3) adds `Datasheet.aos` (`AosProfile`): regiment options parsed
+  (`parseRegimentOptions`: "0-1 X", "Any X", bare "X", "X (required)", "None"), `joinsAs`,
+  `joinsRegimentOf`, `onlyInRegimentOf`, `armyOfRenownOnly` ("can only be included in … Army of
+  Renown"), `season` ("legal … General's Handbook 2025-26" — only the current season's
+  warscrolls are offered: `currentSeason`, turning over on 1 June), `onePerUnitOf`, `excludes`,
+  a non-hero's own regiment keywords, `unique`, `warmaster`, `reinforceable`. "Legends Warscroll"
+  at the head of the notes = Legends. Rule groups carry their subtype line (who may take an
+  enhancement: "HERO only", "non-HERO DAUGHTERS OF KHAINE units"). Two more export files:
+  `Faction_ability_subtypes.csv`, `Warscrolls_organisation.csv`, `Warscrolls_RoRfactions.csv`.
+- **Regiments of Renown**: their real rows are `virtual` with a Cost; `cutBundle` takes the ones
+  `Warscrolls_RoRfactions` opens to the faction plus their members' warscrolls from other
+  factions (marked `renownOnly`, never offered as the faction's own). 31 for Daughters of Khaine;
+  bundle ~375 KB. Older installs say "Press Update to get: …" on the Data card
+  (`parsed.aos.missing`).
+- `aos/army.ts` (pure, `army.test.ts`): `matchesSelector` (keyword phrases, several in a row,
+  `non-`, names; titled names match their short form, `namesUnit`), `heroCandidates`,
+  `regimentCandidates` (respects 0-1 limits after seating), `auxiliaryCandidates`,
+  `renownCandidates`, `factionOptions` (formations / lores / enhancement tables; a type whose groups
+  are named like rule sections is an Army of Renown or Spearhead and is left out),
+  `eligibleFor`, `pointsOf`, `validateAosList`. Live test over **every** faction: every current
+  hero leads a legal regiment with its required companions (`army.live.test.ts`,
+  `WH40K_AOS_REPORT=<file>` writes what each hero can take).
+- Lists (`aos/types.ts` `AosList`) live in the synced `rosters` table with `game: 'aos'`
+  (`aos/store.ts`); 40k's `listRosters` skips them. No server change needed.
+- Screen `screens/AosListEditor.tsx` at `/aos/:listId`: regiments with a General toggle, unit rows
+  (stat strip, points, Reinforced, Remove, the whole warscroll on tap, Collection "own" badges),
+  pickers with search and "i", auxiliary units, formation / lores / terrain / Regiment of Renown
+  with their rules folded under the choice, one select pair per enhancement table. The Rosters
+  screen creates AoS lists (faction says "(Age of Sigmar)") and shows them with points and a
+  legal badge.
+- Walked through in headless Chrome on the real export (local server + relay stub): Slaughter
+  Queen regiment (reinforced Witch Aelves, Hag Queen as Coven Matriarch, Blood Hags = 640),
+  Morathi-Khaine (Shadow Queen added at 0; "must be your general" until made general), Melusai
+  regiment, two auxiliaries (+20), lores, terrain, Khinerai Death Flight; over the limit flagged;
+  enhancements offered only on non-unique heroes. 390 px: no sideways scroll.

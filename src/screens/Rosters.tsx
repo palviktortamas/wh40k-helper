@@ -19,6 +19,10 @@ import { adoptRoster, exportRosterJson, parseRosterEnvelope, shareText } from '@
 import { lastBackupAt } from '@/data/backup'
 import { storageState } from '@/data/persist'
 import { SYNCED } from '@/sync/engine'
+import { deleteAosList, duplicateAosList, listAosLists, newAosList, saveAosList } from '@/aos/store'
+import { bookOf } from '@/aos/book'
+import { pointsOf, validateAosList } from '@/aos/army'
+import type { AosList } from '@/aos/types'
 import './Rosters.css'
 
 /** How old a backup may get before the Rosters screen mentions it, when the browser may clear storage. */
@@ -27,6 +31,7 @@ const BACKUP_NUDGE_DAYS = 14
 export function Rosters() {
   const navigate = useNavigate()
   const [rosters, setRosters] = useState<Roster[]>([])
+  const [aosLists, setAosLists] = useState<AosList[]>([])
   const [catalogues, setCatalogues] = useState<CatalogueRecord[]>([])
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -39,8 +44,8 @@ export function Rosters() {
 
   const refresh = useCallback(async () => {
     setRosters(await listRosters())
-    // Age of Sigmar lists come with the AoS list builder; until then, 40k factions only.
-    const installed = (await getInstalledCatalogues()).filter((c) => c.parsed.game !== 'aos')
+    setAosLists(await listAosLists())
+    const installed = await getInstalledCatalogues()
     setCatalogues(installed)
     setCatalogueId((current) => current || (installed[0]?.id ?? ''))
   }, [])
@@ -65,6 +70,13 @@ export function Rosters() {
   const create = async () => {
     const catalogue = catalogues.find((c) => c.id === catalogueId)
     if (!catalogue) return
+    // An Age of Sigmar faction gets its own builder (screens/AosListEditor.tsx).
+    if (catalogue.parsed.game === 'aos') {
+      const list = newAosList(catalogue, name.trim() || 'New army', limit)
+      await saveAosList(list)
+      navigate(`/aos/${encodeURIComponent(list.id)}`)
+      return
+    }
     const roster = newRoster(catalogue, name.trim() || 'New army', limit)
     await saveRoster(roster)
     navigate(`/rosters/${encodeURIComponent(roster.id)}`)
@@ -121,6 +133,7 @@ export function Rosters() {
               {catalogues.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
+                  {c.parsed.game === 'aos' ? ' (Age of Sigmar)' : ''}
                 </option>
               ))}
             </select>
@@ -189,7 +202,20 @@ export function Rosters() {
         </div>
       )}
 
-      {rosters.length === 0 ? (
+      {aosLists.length > 0 && (
+        <ul className="rosters__list">
+          {aosLists.map((list) => (
+            <AosListCard
+              key={list.id}
+              list={list}
+              catalogue={catalogues.find((c) => c.id === list.catalogueId)}
+              onChanged={refresh}
+            />
+          ))}
+        </ul>
+      )}
+
+      {rosters.length === 0 && aosLists.length === 0 ? (
         <p className="muted">
           No rosters yet. Had some before? Restore a backup under <Link to="/settings">Settings</Link>.
         </p>
@@ -213,6 +239,51 @@ export function Rosters() {
         </p>
       )}
     </section>
+  )
+}
+
+/** An Age of Sigmar list on the Rosters screen: points, legality, duplicate, delete. */
+function AosListCard({ list, catalogue, onChanged }: { list: AosList; catalogue: CatalogueRecord | undefined; onChanged: () => Promise<void> }) {
+  const book = catalogue ? bookOf(catalogue) : undefined
+  const errors = book ? validateAosList(list, book).filter((i) => i.severity === 'error').length : undefined
+  const points = book ? pointsOf(list, book).total : undefined
+  return (
+    <li className="rosters__card">
+      <Link className="rosters__link tap" to={`/aos/${encodeURIComponent(list.id)}`}>
+        <span className="rosters__name">{list.name}</span>
+        <span className="muted">
+          {catalogue?.name ?? 'Faction not installed'} · Age of Sigmar
+          {list.formation ? ` · ${list.formation}` : ''}
+        </span>
+        <span className="muted">
+          {points ?? '—'} / {list.pointsLimit} pts
+        </span>
+      </Link>
+      <div className="rosters__cardActions">
+        {errors !== undefined && (
+          <span className={`badge ${errors === 0 ? 'badge--ok' : 'badge--error'}`}>{errors === 0 ? '✓ Legal' : `✕ ${errors} errors`}</span>
+        )}
+        <button
+          className="button button--quiet"
+          onClick={async () => {
+            await duplicateAosList(list)
+            await onChanged()
+          }}
+        >
+          Duplicate
+        </button>
+        <button
+          className="button button--quiet"
+          onClick={async () => {
+            if (!(await ask({ title: `Delete "${list.name}"?`, message: 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return
+            await deleteAosList(list.id)
+            await onChanged()
+          }}
+        >
+          Delete
+        </button>
+      </div>
+    </li>
   )
 }
 

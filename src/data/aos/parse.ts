@@ -13,7 +13,7 @@
  * ever exists on the device and on the owner's server.
  */
 
-import type { Ability, AosRuleGroup, Datasheet, ParsedCatalogue, WeaponProfile } from '../model'
+import type { Ability, AosProfile, AosRuleGroup, Datasheet, ParsedCatalogue, RegimentOption, WeaponProfile } from '../model'
 import { htmlToMarked } from '@/stratagems/marked'
 import { parsePipeCsv } from '@/stratagems/parseCsv'
 import { titleCase } from '@/missions/types'
@@ -29,6 +29,9 @@ export const AOS_FILES = {
   weapons: 'Warscrolls_weapons.csv',
   keywords: 'Warscrolls_keywords.csv',
   factionAbilities: 'Faction_abilities.csv',
+  subtypes: 'Faction_ability_subtypes.csv',
+  organisation: 'Warscrolls_organisation.csv',
+  rorFactions: 'Warscrolls_RoRfactions.csv',
   lastUpdate: 'Last_update.csv',
 } as const
 
@@ -40,7 +43,11 @@ export type AosBundle = {
   factionName: string
   /** The export's date, "2026-11-22 21:15:57". */
   version: string
-  files: Omit<AosExport, 'factions' | 'lastUpdate'>
+  /** `subtypes` is absent from bundles saved before it was fetched. */
+  files: Omit<AosExport, 'factions' | 'lastUpdate' | 'subtypes' | 'organisation' | 'rorFactions'> & {
+    subtypes?: string
+    organisation?: string
+  }
   /**
    * Whole texts for the descriptions the export cut short (`fullText.ts`), by
    * `warscroll id|name key` for a warscroll's ability and `faction|name key`
@@ -50,7 +57,7 @@ export type AosBundle = {
 }
 
 /** Bump when the parsed model changes: installed factions re-parse from their bundle. */
-export const AOS_PARSER_VERSION = 1
+export const AOS_PARSER_VERSION = 3
 
 /** The id an installed AoS faction goes by, beside BSData's catalogue ids. */
 export const aosCatalogueId = (factionId: string) => `aos:${factionId}`
@@ -76,7 +83,27 @@ function cut(text: string, keep: (row: Record<string, string>) => boolean): stri
 export function cutBundle(full: AosExport, factionId: string): AosBundle {
   const faction = listAosFactions(full.factions).find((f) => f.id === factionId)
   if (!faction) throw new Error(`The export has no faction "${factionId}".`)
-  const warscrolls = cut(full.warscrolls, (w) => w['faction_id'] === factionId)
+  const all = parsePipeCsv(full.warscrolls)
+  const organisation = parsePipeCsv(full.organisation)
+  // The Regiments of Renown this faction may take, and the warscrolls of their members.
+  const renown = new Set(parsePipeCsv(full.rorFactions).filter((r) => r['faction_id'] === factionId).map((r) => r['warscroll_id']))
+  const members = new Set<string>()
+  const memberRows = organisation.filter((o) => renown.has(o['warscroll_id']))
+  const byName = new Map<string, Record<string, string>[]>()
+  if (memberRows.length > 0)
+    for (const w of all) {
+      if (w['virtual'] === 'true' || /regiment of renown/i.test(w['role'] ?? '')) continue
+      const key = nameKey(clean(w['name'] ?? ''))
+      byName.set(key, [...(byName.get(key) ?? []), w])
+    }
+  for (const row of memberRows) {
+    const home = all.find((w) => w['id'] === row['warscroll_id'])?.['faction_id']
+    const named = byName.get(nameKey(memberName(row['unit'] ?? ''))) ?? []
+    const pick = named.find((w) => w['faction_id'] === home) ?? named[0]
+    if (pick) members.add(pick['id'] ?? '')
+  }
+  const keep = (w: Record<string, string>) => w['faction_id'] === factionId || renown.has(w['id'] ?? '') || members.has(w['id'] ?? '')
+  const warscrolls = cut(full.warscrolls, keep)
   const ids = new Set(parsePipeCsv(warscrolls).map((w) => w['id']))
   const ofOurs = (row: Record<string, string>) => ids.has(row['warscroll_id'])
   return {
@@ -89,6 +116,8 @@ export function cutBundle(full: AosExport, factionId: string): AosBundle {
       weapons: cut(full.weapons, ofOurs),
       keywords: cut(full.keywords, ofOurs),
       factionAbilities: cut(full.factionAbilities, (r) => r['faction_id'] === factionId),
+      subtypes: cut(full.subtypes, (r) => r['faction_id'] === factionId),
+      organisation: cut(full.organisation, ofOurs),
     },
   }
 }
@@ -106,6 +135,17 @@ const keywordSpans = (html: string) =>
     .replace(/<\/span>(\s*)<span class="kwb">/g, '$1')
 const marked = (html: string) => htmlToMarked(keywordSpans(unlink(html)))
 
+/** A Regiment of Renown's member line as a unit name: "Gossamid Archers unit with 5 models." → "Gossamid Archers". */
+const memberName = (line: string) =>
+  clean(line)
+    .replace(/\.$/, '')
+    .replace(/\s+(?:unit\s+)?with\s+\d+\s+models?$/i, '')
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .trim()
+
+const nameKey = (s: string) => s.replace(/[‘’]/g, "'").replace(/[,.]/g, '').toLowerCase().trim()
+const sameName = (a: string, b: string) => nameKey(a) === nameKey(b)
+
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 
 /** "This unit will move to Warhammer Legends on 1 June 2027." → 2027-06-01. */
@@ -115,6 +155,61 @@ function legendsDate(notes: string): string | undefined {
   const month = MONTHS.indexOf(m[2]!.toLowerCase())
   if (month < 0) return undefined
   return `${m[3]}-${String(month + 1).padStart(2, '0')}-${m[1]!.padStart(2, '0')}`
+}
+
+/** One item of a hero's regiment options; "None" and empty give no items. */
+export function parseRegimentOptions(text: string): RegimentOption[] {
+  const items: RegimentOption[] = []
+  for (const raw of text.split(',')) {
+    let item = raw.trim()
+    if (!item || /^none$/i.test(item)) continue
+    const required = /\(required\)\s*$/i.test(item)
+    item = item.replace(/\s*\(required\)\s*$/i, '')
+    const counted = /^(any|\d+(?:\s*-\s*(\d+))?)\s+(.+)$/i.exec(item)
+    let max: number | undefined
+    let selector = item
+    if (counted) {
+      selector = counted[3]!.trim()
+      if (!/^any$/i.test(counted[1]!)) max = Number(counted[2] ?? counted[1])
+    }
+    // A required companion is one unit, named.
+    if (required && max === undefined) max = 1
+    items.push({ selector, ...(required ? { required: true } : {}), ...(max !== undefined ? { max } : {}) })
+  }
+  return items
+}
+
+/** The names in "A or B", "A, B or a C's": each a unit name as written. */
+const names = (text: string) =>
+  text
+    .split(/\s*,\s*|\s+or\s+/)
+    .map((n) => n.replace(/^(?:an?|the)\s+(?=[A-Z])/, '').replace(/[’']s$/, '').trim())
+    .filter(Boolean)
+
+/** What the notes and the battle profile say about list building. */
+function profileOf(notes: string, regimentOptions: string, hero: boolean, keywords: string[], reinforced: boolean): AosProfile {
+  const n = notes.replace(/\u00a0/g, ' ')
+  const joinsAs = /can join an eligible regiment as (?:an? )?(.+?)(?:\.|$)/i.exec(n)?.[1]?.trim()
+  const joinsOf = /can join (.+?)[’']s regiment/i.exec(n)?.[1]
+  const onlyIn = /can only be taken in (.+?)[’']s regiment/i.exec(n)?.[1]?.trim()
+  const season = /General[’']s Handbook (\d{4}-\d{2})/i.exec(n)?.[1]
+  const onePer = /include 1 unit of this type for each (.+?) in your army/i.exec(n)?.[1]?.trim()
+  const excludes = /cannot include this unit and (.+?) in the same army/i.exec(n)?.[1]
+  const unique = keywords.some((k) => /^unique$/i.test(k))
+  return {
+    ...(joinsAs ? { joinsAs } : {}),
+    ...(joinsOf ? { joinsRegimentOf: names(joinsOf.replace(/[’']s\s+or\s+/g, ' or ')) } : {}),
+    ...(onlyIn ? { onlyInRegimentOf: onlyIn } : {}),
+    ...(/army of renown/i.test(n) && /can only be included in/i.test(n) ? { armyOfRenownOnly: true } : {}),
+    ...(season ? { season } : {}),
+    ...(onePer ? { onePerUnitOf: onePer } : {}),
+    ...(excludes ? { excludes: names(excludes) } : {}),
+    ...(!hero && regimentOptions ? { profileKeywords: regimentOptions.split(',').map((k) => k.trim()).filter(Boolean) } : {}),
+    ...(hero ? { regiment: parseRegimentOptions(regimentOptions) } : {}),
+    ...(unique ? { unique: true } : {}),
+    ...(keywords.some((k) => /^warmaster$/i.test(k)) ? { warmaster: true } : {}),
+    reinforceable: reinforced && !unique,
+  }
 }
 
 /** Whether a unit has gone to Legends by `now` (legends are not offered). */
@@ -158,6 +253,9 @@ function abilityOf(
   }
 }
 
+/** A name written in capitals (a Regiment of Renown's abilities) reads like the others. */
+const shout = (name: string) => (name === name.toUpperCase() && /[A-Z]/.test(name) ? titleCase(name) : name)
+
 /** Heroes are one group in the builder and the browser, whatever they ride. */
 const roleOf = (role: string) => (/\bhero\b/i.test(role) ? 'Hero' : role.trim())
 
@@ -200,9 +298,11 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
 
   const datasheets: Datasheet[] = []
   for (const w of parsePipeCsv(bundle.files.warscrolls)) {
-    // Placeholder rows ("virtual") stand in for variants on the site; a Regiment
-    // of Renown is a bundle of other factions' units, which the list builder takes up.
-    if (w['virtual'] === 'true' || /regiment of renown/i.test(w['role'] ?? '')) continue
+    // Placeholder rows ("virtual") stand in for variants on the site — except
+    // the Regiments of Renown, whose real rows are "virtual" and carry a cost.
+    const renownRow = /regiment of renown/i.test(w['role'] ?? '')
+    if (renownRow && (w['virtual'] !== 'true' || w['Cost'] === '')) continue
+    if (!renownRow && w['virtual'] === 'true') continue
     const id = w['id'] ?? ''
     const name = clean(w['name'] ?? '')
     const size = Number(w['UnitSize']) || 1
@@ -212,7 +312,9 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
     const kw = keywords.get(id) ?? []
     const keyword = (r: Record<string, string>) => (value(r['parameter']) ? `${r['keyword']} (${r['parameter']})` : r['keyword'] ?? '')
     const notes = clean(w['notes'] ?? '')
-    const legendsFrom = legendsDate(notes)
+    // "Legends Warscroll" heads the notes of a unit already there.
+    const legendsFrom = /^legends warscroll/i.test(notes) ? '1970-01-01' : legendsDate(notes)
+    const hero = /\bhero\b/i.test(w['role'] ?? '')
     const regimentOptions = clean(w['regiment_options'] ?? '')
     datasheets.push({
       id: aosCatalogueId(id),
@@ -233,7 +335,7 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
       ],
       weapons: (weapons.get(id) ?? []).map((r) => weaponOf(r, id)),
       abilities: (abilities.get(id) ?? []).map((r) =>
-        abilityOf(r, `${id}:a${r['line']}`, 'datasheet', clean(r['name'] ?? ''), bundle.fullTexts?.[`${id}|${fullTextKey(r['name'] ?? '')}`]),
+        abilityOf(r, `${id}:a${r['line']}`, 'datasheet', shout(clean(r['name'] ?? '')), bundle.fullTexts?.[`${id}|${fullTextKey(r['name'] ?? '')}`]),
       ),
       models: [{ id: `${id}:m`, name, min: size, max: reinforced ? size * 2 : size, optionGroupIds: [] }],
       ...(priced ? { basePoints: cost, pricing: [{ from: 1, costs: [{ models: size, points: cost }, ...(reinforced ? [{ models: size * 2, points: cost * 2 }] : [])] }] } : {}),
@@ -243,15 +345,25 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
       ...(legendsFrom ? { legendsFrom } : {}),
       ...(regimentOptions ? { regimentOptions } : {}),
       ...(notes ? { notes } : {}),
+      aos: {
+        ...profileOf(notes, regimentOptions, hero, kw.map((r) => r['keyword'] ?? ''), reinforced && !renownRow),
+        ...(!renownRow && w['faction_id'] !== bundle.factionId ? { renownOnly: true } : {}),
+      },
     })
   }
 
+  const subtypeLine = new Map(
+    parsePipeCsv(bundle.files.subtypes ?? '').map((r) => [r['id'] ?? '', clean(r['description'] ?? '').replace(/^\(\s*|\s*\)$/g, '')]),
+  )
   const groups: AosRuleGroup[] = []
   for (const row of parsePipeCsv(bundle.files.factionAbilities)) {
     const type = clean(row['type_name'] ?? '')
     const name = clean(row['subtype_name'] ?? '') || type
     let group = groups.find((g) => g.type === type && g.name === name)
-    if (!group) groups.push((group = { type, name, abilities: [] }))
+    if (!group) {
+      const description = subtypeLine.get(row['subtype_id'] ?? '')
+      groups.push((group = { type, name, ...(description ? { description } : {}), abilities: [] }))
+    }
     group.abilities.push(
       abilityOf(
         row,
@@ -261,6 +373,22 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
         bundle.fullTexts?.[`faction|${fullTextKey(row['name'] ?? '')}`],
       ),
     )
+  }
+
+  // A Regiment of Renown's members, matched to the warscrolls the bundle carries.
+  const organisation = byWarscroll(bundle.files.organisation ?? '')
+  for (const sheet of datasheets.filter((d) => d.role === 'Regiment of Renown')) {
+    const rows = organisation.get(sheet.id.replace(/^aos:/, '')) ?? []
+    const members = rows
+      .filter((r) => r['size'] !== '' || !/<(div|table)/i.test(r['unit'] ?? ''))
+      .map((r) => {
+        const label = clean(r['unit'] ?? '').replace(/\.$/, '')
+        const match = datasheets.find((d) => d.role !== 'Regiment of Renown' && sameName(d.name, memberName(r['unit'] ?? '')))
+        return { label, count: (r['size'] ?? '').trim(), ...(match ? { sheetId: match.id } : {}) }
+      })
+      .filter((m) => m.label && !/^designer[’']s note/i.test(m.label))
+    sheet.aos = { ...sheet.aos, reinforceable: false, renown: { members } }
+    sheet.models = []
   }
 
   return {
@@ -273,6 +401,12 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
     rules: [],
     unsupported: [],
     game: 'aos',
-    aos: { version: bundle.version, ruleGroups: groups },
+    aos: {
+      version: bundle.version,
+      ruleGroups: groups,
+      ...(bundle.files.organisation === undefined || bundle.files.subtypes === undefined
+        ? { missing: ['Regiments of Renown', 'who may take each enhancement'] }
+        : {}),
+    },
   }
 }

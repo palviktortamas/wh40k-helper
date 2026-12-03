@@ -26,7 +26,8 @@ describe.skipIf(!available)('AoS factions from the real export', () => {
     let sheets = 0
     for (const faction of factions) {
       const parsed = parseAosFaction(cutBundle(all, faction.id))
-      const current = parsed.datasheets.filter((d) => !isLegends(d))
+      // Other factions' units ride along for Regiments of Renown; the regiments have no stat line.
+      const current = parsed.datasheets.filter((d) => !isLegends(d) && !d.aos?.renownOnly && d.role !== 'Regiment of Renown')
       if (current.length === 0) {
         empty++
         continue

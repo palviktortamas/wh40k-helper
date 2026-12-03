@@ -2,6 +2,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './app/AppShell'
 import { useTheme } from './app/useTheme'
 import { Rosters } from './screens/Rosters'
+import { AosListEditor } from './screens/AosListEditor'
 import { RosterEditor } from './screens/RosterEditor'
 import { Play } from './screens/Play'
 import { Game } from './screens/Game'
@@ -26,6 +27,7 @@ export function App() {
           <Route index element={<Navigate to="/rosters" replace />} />
           <Route path="/rosters" element={<Rosters />} />
           <Route path="/rosters/:rosterId" element={<RosterEditor />} />
+          <Route path="/aos/:listId" element={<AosListEditor />} />
           <Route path="/collection" element={<Collection />} />
           <Route path="/play" element={<Play />} />
           <Route path="/play/:gameId" element={<Game />} />

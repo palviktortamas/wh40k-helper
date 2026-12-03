@@ -257,6 +257,9 @@ export function Data() {
                     Age of Sigmar · {record.parsed.datasheets.length} warscrolls ·{' '}
                     {record.parsed.aos?.ruleGroups.length ?? 0} groups of faction rules · Wahapedia,{' '}
                     {(record.versions.pointsVersion ?? '').slice(0, 10)} · the same on every device you log in on
+                    {record.parsed.aos?.missing && (
+                      <span className="data__warn"> · Press Update to get: {record.parsed.aos.missing.join(', ')}</span>
+                    )}
                   </p>
                 ) : (
                 <>
