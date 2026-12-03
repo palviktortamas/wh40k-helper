@@ -139,3 +139,16 @@
   margin-top: 1.5rem;
   font-size: 0.875rem;
 }
+
+.aoslist__seasonal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.aoslist__seasonal input {
+  width: 1.25rem;
+  height: 1.25rem;
+}

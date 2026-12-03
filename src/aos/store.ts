@@ -12,7 +12,7 @@ import type { AosList } from './types'
 
 const newListId = () => `aos-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
-export function newAosList(catalogue: CatalogueRecord, name: string, pointsLimit: number): AosList {
+export function newAosList(catalogue: CatalogueRecord, name: string, pointsLimit: number, seasonal = false): AosList {
   const now = Date.now()
   return {
     id: newListId(),
@@ -20,6 +20,7 @@ export function newAosList(catalogue: CatalogueRecord, name: string, pointsLimit
     game: 'aos',
     catalogueId: catalogue.id,
     pointsLimit,
+    ...(seasonal ? { seasonal: true } : {}),
     regiments: [],
     auxiliary: [],
     enhancements: [],

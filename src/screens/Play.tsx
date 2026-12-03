@@ -288,7 +288,7 @@ function AosPlay() {
     const list = lists.find((l) => l.id === listId)
     const catalogue = list && (await getCatalogue(list.catalogueId))
     if (!list || !catalogue) return
-    const book = bookOf(catalogue)
+    const book = bookOf(catalogue, list)
     const errors = validateAosList(list, book).filter((i) => i.severity === 'error')
     if (errors.length > 0 && !(await ask({ title: 'Start the game anyway?', message: `"${list.name}" has ${errors.length} error${errors.length === 1 ? '' : 's'}.`, confirmLabel: 'Start anyway' }))) return
     const game = await saveAosGame(newAosGame(list, book, { opponentName: opponent, factionName: catalogue.name, first }))

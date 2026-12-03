@@ -28,6 +28,7 @@ const full: AosExport = {
       '22|Not For Us|BB||flavour||||Regiment of Renown|true|false|x|||||||100',
       '23|Raid Captain|BB||flavour|Any BB|||Infantry Hero|false|false|x|6"|4+|2|5||1|100',
       '24|Stranger|BB||flavour||||Infantry|false|false|x|6"|4+|1|1||10|100',
+      '25|Ashen Season Dancers|AA||flavour||This unit is legal for Matched Play for battles fought using the General’s Handbook 2026-27 battlepack.||Infantry|false|false|x|6"|5+|1|1|6+|10|110',
     ],
   ),
   organisation: csv('warscroll_id|line|unit|size', [
@@ -232,5 +233,10 @@ describe('an Age of Sigmar faction from the export', () => {
       expect(sheet('Someone Else')?.aos?.renownOnly).toBe(true)
       expect(sheet('Dancers')?.aos?.renownOnly).toBeUndefined()
     })
+  })
+
+  it('ties a season\'s alternative warscroll to the regular one it replaces', () => {
+    expect(sheet('Ashen Season Dancers')?.aos).toMatchObject({ variantOf: sheet('Dancers')!.id, variantLabel: 'Ashen Season', baseName: 'Dancers', season: '2026-27' })
+    expect(sheet('Dancers')?.aos?.variantOf).toBeUndefined()
   })
 })

@@ -1061,3 +1061,18 @@
 .units__actionsPanel .units__actions {
   margin-top: 0;
 }
+
+/* "Use the season's warscrolls" on a new Age of Sigmar list. */
+.rosters__check {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.rosters__check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}

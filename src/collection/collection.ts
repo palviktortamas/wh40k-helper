@@ -109,3 +109,32 @@ export function rowMatches(entry: CollectionEntry, filter: RowFilter): boolean {
   if (filter === 'toPaint') return entry.assembled > entry.painted
   return countOf(entry, filter) > 0
 }
+
+/**
+ * Rows kept under a season's alternative warscroll, folded into the regular
+ * warscroll's row: they are the same models (owner, 2026-12-03). `variantOf`
+ * maps a variant's datasheet id to the regular one's. Returns the rows to
+ * save and the ids to remove.
+ */
+export function foldVariantRows(
+  entries: readonly CollectionEntry[],
+  variantOf: ReadonlyMap<string, { id: string; name: string }>,
+  rowId: (entryId: string) => string,
+): { save: CollectionEntry[]; remove: string[] } {
+  const save = new Map<string, CollectionEntry>()
+  const remove: string[] = []
+  for (const entry of entries) {
+    const base = variantOf.get(entry.entryId)
+    if (!base) continue
+    const into = save.get(base.id) ?? entries.find((e) => e.entryId === base.id) ?? { ...entry, id: rowId(base.id), entryId: base.id, name: base.name, bought: 0, assembled: 0, painted: 0, planned: 0 }
+    save.set(base.id, {
+      ...into,
+      bought: into.bought + entry.bought,
+      assembled: into.assembled + entry.assembled,
+      painted: into.painted + entry.painted,
+      planned: (into.planned ?? 0) + (entry.planned ?? 0),
+    })
+    remove.push(entry.id)
+  }
+  return { save: [...save.values()], remove }
+}

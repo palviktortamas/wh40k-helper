@@ -21,7 +21,7 @@ import { storageState } from '@/data/persist'
 import { SYNCED } from '@/sync/engine'
 import { deleteAosList, duplicateAosList, listAosLists, newAosList, saveAosList } from '@/aos/store'
 import { bookOf } from '@/aos/book'
-import { pointsOf, validateAosList } from '@/aos/army'
+import { pointsOf, seasonalLabels, validateAosList } from '@/aos/army'
 import type { AosList } from '@/aos/types'
 import './Rosters.css'
 
@@ -37,6 +37,8 @@ export function Rosters() {
   const [name, setName] = useState('')
   const [catalogueId, setCatalogueId] = useState('')
   const [limit, setLimit] = useState<number>(2000)
+  /** An Age of Sigmar list: the season's alternative warscrolls, decided when it is made. */
+  const [seasonal, setSeasonal] = useState(false)
   const [importing, setImporting] = useState(false)
   const [pasted, setPasted] = useState('')
   const [importError, setImportError] = useState<string | null>(null)
@@ -72,7 +74,7 @@ export function Rosters() {
     if (!catalogue) return
     // An Age of Sigmar faction gets its own builder (screens/AosListEditor.tsx).
     if (catalogue.parsed.game === 'aos') {
-      const list = newAosList(catalogue, name.trim() || 'New army', limit)
+      const list = newAosList(catalogue, name.trim() || 'New army', limit, seasonal)
       await saveAosList(list)
       navigate(`/aos/${encodeURIComponent(list.id)}`)
       return
@@ -139,6 +141,16 @@ export function Rosters() {
             </select>
           </label>
           <PointsLimitField label="Points limit" value={limit} onChange={setLimit} />
+          {(() => {
+            const chosen = catalogues.find((c) => c.id === catalogueId)
+            if (chosen?.parsed.game !== 'aos') return null
+            return seasonalLabels(bookOf(chosen)).map((label) => (
+              <label key={label} className="rosters__check">
+                <input type="checkbox" checked={seasonal} onChange={(e) => setSeasonal(e.target.checked)} />
+                Use {label} warscrolls (all of them, instead of the regular ones)
+              </label>
+            ))
+          })()}
           <div className="rosters__formActions">
             <button className="button" onClick={() => void create()}>
               Create
@@ -244,7 +256,7 @@ export function Rosters() {
 
 /** An Age of Sigmar list on the Rosters screen: points, legality, duplicate, delete. */
 function AosListCard({ list, catalogue, onChanged }: { list: AosList; catalogue: CatalogueRecord | undefined; onChanged: () => Promise<void> }) {
-  const book = catalogue ? bookOf(catalogue) : undefined
+  const book = catalogue ? bookOf(catalogue, list) : undefined
   const errors = book ? validateAosList(list, book).filter((i) => i.severity === 'error').length : undefined
   const points = book ? pointsOf(list, book).total : undefined
   return (

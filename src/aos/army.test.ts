@@ -68,8 +68,9 @@ const groups: AosRuleGroup[] = [
   { type: 'Grim Host', name: 'Heroic Traits', abilities: [] },
 ]
 
+const ashenDancers = sheet('Ashen Dancers', { cost: 110, size: 10, aos: { reinforceable: true, season: '2026-27', variantOf: dancers.id, baseName: 'Dancers', variantLabel: 'Ashen' } })
 const book: AosBook = {
-  sheets: [queen, matron, dancers, ogres, brute, goddess, serpent, shrine, spirit, old, renown, hiredMember],
+  sheets: [queen, matron, dancers, ogres, brute, goddess, serpent, shrine, spirit, old, renown, hiredMember, ashenDancers],
   groups,
   now: new Date('2026-12-03'),
 }
@@ -254,5 +255,35 @@ describe('the faction rules a list picks from', () => {
     expect(currentSeason(new Date('2026-12-03'))).toBe('2026-27')
     expect(currentSeason(new Date('2026-05-31'))).toBe('2025-26')
     expect(currentSeason(new Date('2026-06-01'))).toBe('2026-27')
+  })
+})
+
+describe("a season's alternative warscrolls", () => {
+  const regimentWith = (seasonal: boolean, sheetIds: string[]) => {
+    let list: AosList = { ...addRegiment({ id: 'l', name: 'T', game: 'aos', catalogueId: 'c', pointsLimit: 2000, regiments: [], auxiliary: [], enhancements: [], createdAt: 0, updatedAt: 0, builtWith: { version: '' }, ...(seasonal ? { seasonal: true } : {}) }, queen.id, book) }
+    for (const id of sheetIds) list = addToRegiment(list, list.regiments[0]!.id, id)
+    return { ...list, generalId: list.regiments[0]!.hero.id }
+  }
+
+  it('offers only the regular warscrolls in a regular list, and the season\'s in a seasonal one', () => {
+    const plain = regimentWith(false, [])
+    expect(regimentCandidates(plain, plain.regiments[0]!.id, book).map((s) => s.name)).toContain('Dancers')
+    expect(regimentCandidates(plain, plain.regiments[0]!.id, book).map((s) => s.name)).not.toContain('Ashen Dancers')
+    const seasonal = regimentWith(true, [])
+    const names = regimentCandidates(seasonal, seasonal.regiments[0]!.id, { ...book, seasonal: true }).map((s) => s.name)
+    expect(names).toContain('Ashen Dancers')
+    expect(names).not.toContain('Dancers')
+    expect(auxiliaryCandidates({ ...book, seasonal: true }).map((s) => s.name)).not.toContain('Dancers')
+  })
+
+  it('lets a regiment option that names the regular unit take the season\'s', () => {
+    expect(matchesSelector(ashenDancers, 'Dancers')).toBe(true)
+  })
+
+  it('holds a list to the choice made, and never mixes one unit\'s two warscrolls', () => {
+    expect(errors(regimentWith(false, [ashenDancers.id]))).toContain('Ashen Dancers is an Ashen warscroll: switch the list to Ashen warscrolls to take it.')
+    expect(errors(regimentWith(true, [dancers.id]))).toContain('This list uses Ashen warscrolls: take Ashen Dancers instead of Dancers.')
+    expect(errors(regimentWith(true, [ashenDancers.id]))).toEqual([])
+    expect(errors(regimentWith(true, [ashenDancers.id, dancers.id]))).toContain('Dancers: every unit of it must use the same warscroll, the regular one or Ashen Dancers.')
   })
 })

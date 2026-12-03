@@ -41,6 +41,11 @@ export type AosList = {
   regiments: AosRegiment[]
   /** Units outside any regiment; each after the first costs a cumulative 20 points more. */
   auxiliary: AosUnit[]
+  /**
+   * The list uses the season's alternative warscrolls (the owner decides when
+   * building: all of them or none) wherever a unit has one.
+   */
+  seasonal?: boolean
   /** At most one faction terrain feature. */
   terrain?: AosUnit
   /** At most one Regiment of Renown: a fixed bundle at a fixed price (`sheetId` is the regiment's). */

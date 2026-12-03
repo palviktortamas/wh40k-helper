@@ -2548,3 +2548,29 @@ Owner's choice: a buff **changes the unit's numbers** and ends by its own words.
 - Owner to try a real game; tune what the reader misses from that. Ideas left: the anointed hero
   as a marked unit, Honoured Among Sects (all blessings on the anointed), prophecy tokens as a
   per-unit counter, enemy debuffs as a list of reminders, a game log/undo like 40k's.
+
+## Done 2026-12-03 - a season's alternative warscrolls: one choice per list, one row in the collection
+
+Owner: the seasonal alternative warscrolls must not count separately in the Collection, and a list
+decides at the start whether it uses them — if it does, only them. The current General's Handbook
+is looser (one unit kind never mixes both versions; alternatives may be mixed with other units'
+printed warscrolls; rules naming the printed unit name the alternative too). The owner's
+all-or-nothing choice is always legal, so the builder does it that way and also checks the
+handbook's rule.
+
+- Parser (`AOS_PARSER_VERSION` 4): a warscroll with a `season` whose name is another warscroll's name
+  after a prefix is that one's alternative: `aos.variantOf` (id), `baseName`, `variantLabel` (the
+  prefix, read from the data, never written in code).
+- `AosList.seasonal` (set on the new-list form, changeable in the editor; the switch appears only
+  when the faction has this season's alternatives, labelled from the data). `AosBook.seasonal`
+  steers the pickers: a seasonal list is offered the alternative wherever one exists and never the
+  printed one; a regular list never the alternative. Checks: an alternative in a regular list, a
+  printed unit that has an alternative in a seasonal list, and both versions of one unit together.
+  Regiment options, required companions, "join X's regiment", "only in X's regiment", one-per and
+  excludes treat an alternative as its printed unit (`nameMatches`, `baseName` in the tags).
+- Collection: the add search leaves alternatives (and Regiment of Renown rows) out; rows saved under
+  an alternative fold into the printed unit's row when the faction is opened (`foldVariantRows`,
+  `foldVariants`); the builder's "own N" badge reads the printed unit's row (`collectedUnder`).
+- Walked through in headless Chrome on a fresh download of the export.
+- Open: lore, battle formation and some enhancement **points** are printed only on the faction
+  page's battle profiles, not in the export's CSV files, so the builder does not count them yet.

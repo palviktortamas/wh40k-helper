@@ -21,6 +21,8 @@ export type AosBook = {
   sheets: readonly Datasheet[]
   groups: readonly AosRuleGroup[]
   now: Date
+  /** Offer the season's alternative warscrolls in place of the regular ones (`AosList.seasonal`). */
+  seasonal?: boolean
 }
 
 export const MAX_REGIMENTS = 5
@@ -59,9 +61,12 @@ export function namesUnit(fullName: string, named: string): boolean {
   return a === b || a.startsWith(`${b},`) || b.startsWith(`${a},`)
 }
 
+/** A warscroll answers to its own name and, for a season's alternative, to the regular unit's. */
+const nameMatches = (sheet: Datasheet, named: string) => namesUnit(sheet.name, named) || (sheet.aos?.baseName !== undefined && namesUnit(sheet.aos.baseName, named))
+
 /** Everything a regiment option may name a unit by. */
 function tagsOf(sheet: Datasheet): Set<string> {
-  return new Set([sheet.name, ...sheet.keywords, ...sheet.factionKeywords, ...(sheet.aos?.profileKeywords ?? [])].map(norm))
+  return new Set([sheet.name, ...(sheet.aos?.baseName ? [sheet.aos.baseName] : []), ...sheet.keywords, ...sheet.factionKeywords, ...(sheet.aos?.profileKeywords ?? [])].map(norm))
 }
 
 /** Whether `words` can be read as one tag after another ("DAUGHTERS OF KHAINE AELF"). */
@@ -92,18 +97,18 @@ export const isRenown = (sheet: Datasheet) => sheet.role === 'Regiment of Renown
 /** Which of a leader's options a unit may fill: a hero only by its joining role, its name, or by invitation. */
 function optionsFor(leader: Datasheet, unit: Datasheet): RegimentOption[] {
   const options = leader.aos?.regiment ?? []
-  if (unit.aos?.onlyInRegimentOf && !namesUnit(leader.name, unit.aos.onlyInRegimentOf)) return []
+  if (unit.aos?.onlyInRegimentOf && !nameMatches(leader, unit.aos.onlyInRegimentOf)) return []
   if (!isHero(unit)) return options.filter((o) => matchesSelector(unit, o.selector))
   return options.filter(
     (o) =>
-      namesUnit(unit.name, o.selector) ||
+      nameMatches(unit, o.selector) ||
       (unit.aos?.joinsAs !== undefined && norm(o.selector) === norm(unit.aos.joinsAs)),
   )
 }
 
 /** A hero invited by name ("can join Trugg's regiment") takes a unit's place without an option. */
 const invited = (leader: Datasheet, unit: Datasheet) =>
-  isHero(unit) && (unit.aos?.joinsRegimentOf ?? []).some((name) => namesUnit(leader.name, name))
+  isHero(unit) && (unit.aos?.joinsRegimentOf ?? []).some((name) => nameMatches(leader, name))
 
 /**
  * Seats a regiment's units in the leader's options: an unlimited option first,
@@ -123,9 +128,28 @@ function seat(leader: Datasheet, units: readonly { unit: AosUnit; sheet: Datashe
 }
 
 /** Whether a warscroll can go in a matched-play list at all now. */
-function available(sheet: Datasheet, now: Date): boolean {
+function legalNow(sheet: Datasheet, now: Date): boolean {
   if (sheet.aos?.renownOnly || isRenown(sheet)) return false
   return !isLegends(sheet, now) && !sheet.aos?.armyOfRenownOnly && (!sheet.aos?.season || sheet.aos.season === currentSeason(now))
+}
+
+/** The season's alternative to a regular warscroll, when this season has one. */
+export const seasonalVersionOf = (sheet: Datasheet, book: Pick<AosBook, 'sheets' | 'now'>): Datasheet | undefined =>
+  book.sheets.find((s) => s.aos?.variantOf === sheet.id && legalNow(s, book.now))
+
+/** The labels of this season's alternative warscrolls ("Scourge of Aqshy"), for the list's switch. */
+export const seasonalLabels = (book: Pick<AosBook, 'sheets' | 'now'>): string[] =>
+  [...new Set(book.sheets.filter((s) => s.aos?.variantOf && legalNow(s, book.now)).map((s) => s.aos!.variantLabel ?? ''))].filter(Boolean)
+
+/**
+ * Whether the pickers offer a warscroll: legal now, and from the set the list
+ * chose — a seasonal list takes the season's version wherever there is one,
+ * a regular list never does.
+ */
+function available(sheet: Datasheet, book: Pick<AosBook, 'sheets' | 'now' | 'seasonal'>): boolean {
+  if (!legalNow(sheet, book.now)) return false
+  if (sheet.aos?.variantOf) return Boolean(book.seasonal)
+  return !(book.seasonal && seasonalVersionOf(sheet, book))
 }
 
 // --- building ---------------------------------------------------------------
@@ -135,7 +159,7 @@ const sheetOf = (book: AosBook, id: string) => book.sheets.find((s) => s.id === 
 /** Heroes that can lead a regiment of their own. */
 export function heroCandidates(book: AosBook): Datasheet[] {
   return book.sheets
-    .filter((s) => isHero(s) && available(s, book.now) && !s.aos?.onlyInRegimentOf && (s.aos?.regiment?.length ?? 0) > 0)
+    .filter((s) => isHero(s) && available(s, book) && !s.aos?.onlyInRegimentOf && (s.aos?.regiment?.length ?? 0) > 0)
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -145,7 +169,7 @@ export function addRegiment(list: AosList, heroSheetId: string, book: AosBook): 
   const units: AosUnit[] = []
   for (const option of hero?.aos?.regiment ?? []) {
     if (!option.required) continue
-    const companion = book.sheets.find((s) => namesUnit(s.name, option.selector) && available(s, book.now))
+    const companion = book.sheets.find((s) => nameMatches(s, option.selector) && available(s, { ...book, seasonal: list.seasonal ?? false }))
     if (companion) units.push({ id: newId(), sheetId: companion.id })
   }
   const regiment: AosRegiment = { id: newId(), hero: { id: newId(), sheetId: heroSheetId }, units }
@@ -169,8 +193,9 @@ export function regimentCandidates(list: AosList, regimentId: string, book: AosB
     return sheet ? [{ unit, sheet }] : []
   })
   const { used } = seat(leader, present)
+  const chosen = { ...book, seasonal: list.seasonal ?? false }
   return book.sheets
-    .filter((s) => available(s, book.now) && !isManifestation(s) && !isTerrain(s))
+    .filter((s) => available(s, chosen) && !isManifestation(s) && !isTerrain(s))
     .filter((s) => {
       if (invited(leader, s)) return true
       return optionsFor(leader, s).some((o) => o.max === undefined || (used.get(o) ?? 0) < o.max)
@@ -181,13 +206,13 @@ export function regimentCandidates(list: AosList, regimentId: string, book: AosB
 /** Units that can stand outside a regiment (not heroes whose options require a companion). */
 export function auxiliaryCandidates(book: AosBook): Datasheet[] {
   return book.sheets
-    .filter((s) => available(s, book.now) && !isManifestation(s) && !isTerrain(s) && !s.aos?.onlyInRegimentOf)
+    .filter((s) => available(s, book) && !isManifestation(s) && !isTerrain(s) && !s.aos?.onlyInRegimentOf)
     .filter((s) => !(s.aos?.regiment ?? []).some((o) => o.required))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export const terrainCandidates = (book: AosBook): Datasheet[] =>
-  book.sheets.filter((s) => isTerrain(s) && available(s, book.now))
+  book.sheets.filter((s) => isTerrain(s) && available(s, book))
 
 /** The Regiments of Renown the faction may take now. */
 export const renownCandidates = (book: AosBook): Datasheet[] =>
@@ -312,7 +337,7 @@ export function validateAosList(list: AosList, book: AosBook): AosIssue[] {
     for (const { unit, sheet: s, full } of seat(leader, present).unseated)
       error(full ? `${leader.name}’s regiment has no room left for ${s.name}.` : `${s.name} cannot join ${leader.name}’s regiment.`, unit.id)
     for (const option of (leader.aos?.regiment ?? []).filter((o) => o.required))
-      if (!present.some((p) => namesUnit(p.sheet.name, option.selector)))
+      if (!present.some((p) => nameMatches(p.sheet, option.selector)))
         error(`${leader.name} must take ${option.selector} in their regiment.`, regiment.hero.id)
   }
 
@@ -331,12 +356,26 @@ export function validateAosList(list: AosList, book: AosBook): AosIssue[] {
     if (s.aos?.season && s.aos.season !== currentSeason(book.now))
       error(`${s.name} is legal only in the ${s.aos.season} General’s Handbook (now ${currentSeason(book.now)}).`, unit.id)
     const leader = regiment && sheet(regiment.hero)
-    if (s.aos?.onlyInRegimentOf && (place !== 'regiment' || !leader || !namesUnit(leader.name, s.aos.onlyInRegimentOf)))
+    if (s.aos?.onlyInRegimentOf && (place !== 'regiment' || !leader || !nameMatches(leader, s.aos.onlyInRegimentOf)))
       error(`${s.name} can only be taken in ${s.aos.onlyInRegimentOf}’s regiment.`, unit.id)
     if (place === 'auxiliary' && (s.aos?.regiment ?? []).some((o) => o.required))
       error(`${s.name} must lead its regiment: it cannot be an auxiliary unit.`, unit.id)
     if (place === 'leader' && isHero(s) && (s.aos?.regiment?.length ?? 0) === 0)
       error(`${s.name} cannot lead a regiment.`, unit.id)
+    // The list's choice of the season's warscrolls, all or none.
+    if (s.aos?.variantOf && !list.seasonal && legalNow(s, book.now))
+      error(`${s.name} is a${/^[aeiou]/i.test(s.aos.variantLabel ?? '') ? 'n' : ''} ${s.aos.variantLabel} warscroll: switch the list to ${s.aos.variantLabel} warscrolls to take it.`, unit.id)
+    const seasonal = list.seasonal ? seasonalVersionOf(s, book) : undefined
+    if (seasonal && !s.aos?.variantOf)
+      error(`This list uses ${seasonal.aos?.variantLabel} warscrolls: take ${seasonal.name} instead of ${s.name}.`, unit.id)
+  }
+
+  // One unit, one warscroll: never the regular one for some and the season's for others.
+  const sheetIds = new Set(units.map(({ unit }) => unit.sheetId))
+  for (const id of sheetIds) {
+    const s = sheetOf(book, id)
+    if (s?.aos?.variantOf && sheetIds.has(s.aos.variantOf))
+      error(`${s.aos.baseName}: every unit of it must use the same warscroll, the regular one or ${s.name}.`)
   }
 
   // Across the army.
@@ -347,11 +386,11 @@ export function validateAosList(list: AosList, book: AosBook): AosIssue[] {
     if (!s) continue
     if (s.aos?.unique && count > 1) error(`${s.name} is unique: take it once.`)
     if (s.aos?.onePerUnitOf) {
-      const allowed = units.filter(({ unit }) => namesUnit(sheet(unit)?.name ?? '', s.aos!.onePerUnitOf!)).length
+      const allowed = units.filter(({ unit }) => { const u = sheet(unit); return u !== undefined && nameMatches(u, s.aos!.onePerUnitOf!) }).length
       if (count > allowed) error(`${s.name}: one for each ${s.aos.onePerUnitOf} in the army (you have ${allowed}).`)
     }
     for (const other of s.aos?.excludes ?? [])
-      if (units.some(({ unit }) => namesUnit(sheet(unit)?.name ?? '', other))) error(`${s.name} and ${other} cannot be in the same army.`)
+      if (units.some(({ unit }) => { const u = sheet(unit); return u !== undefined && nameMatches(u, other) })) error(`${s.name} and ${other} cannot be in the same army.`)
   }
 
   // Enhancements.

@@ -3,6 +3,8 @@
 import { db } from '@/data/db'
 import { recordDeletion } from '@/sync/client'
 import { collectionId, type CollectionEntry } from './types'
+import { foldVariantRows } from './collection'
+import type { Datasheet } from '@/data/model'
 
 export const getCollection = (catalogueId: string): Promise<CollectionEntry[]> =>
   db.collection.where('catalogueId').equals(catalogueId).toArray()
@@ -33,4 +35,26 @@ export async function saveEntry(entry: CollectionEntry): Promise<void> {
     // So a synced device removes the row too (spec §4.4).
     await recordDeletion('collection', entry.id)
   } else await db.collection.put({ ...entry, updatedAt: Date.now() })
+}
+
+/**
+ * Moves rows kept under a season's alternative warscroll onto the regular
+ * warscroll's row (the same models). Returns whether anything moved.
+ */
+export async function foldVariants(catalogueId: string, sheets: readonly Datasheet[]): Promise<boolean> {
+  const byId = new Map(sheets.map((s) => [s.id, s]))
+  const variantOf = new Map<string, { id: string; name: string }>()
+  for (const s of sheets) {
+    const base = s.aos?.variantOf ? byId.get(s.aos.variantOf) : undefined
+    if (base) variantOf.set(s.id, { id: base.id, name: base.name })
+  }
+  if (variantOf.size === 0) return false
+  const { save, remove } = foldVariantRows(await getCollection(catalogueId), variantOf, (entryId) => collectionId(catalogueId, entryId))
+  if (remove.length === 0) return false
+  for (const entry of save) await saveEntry(entry)
+  for (const id of remove) {
+    await db.collection.delete(id)
+    await recordDeletion('collection', id)
+  }
+  return true
 }

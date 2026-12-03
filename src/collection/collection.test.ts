@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Datasheet } from '@/data/model'
-import { collectionStats, hasStage, pointsForModels, rowMatches, startingModels, withCount } from './collection'
+import { collectionStats, foldVariantRows, hasStage, pointsForModels, rowMatches, startingModels, withCount } from './collection'
 import type { CollectionEntry } from './types'
 
 // Invented datasheets in the parsed model's shape — no game data.
@@ -130,5 +130,27 @@ describe('the collection screen filter', () => {
     expect(rowMatches(entry('mob', 10, 10, 4), 'toAssemble')).toBe(false)
     expect(rowMatches(entry('mob', 10, 10, 10), 'toPaint')).toBe(false)
     expect(rowMatches(entry('mob', 0, 0, 0, 10), 'toAssemble')).toBe(false)
+  })
+})
+
+describe("a season's alternative warscroll in the collection", () => {
+  it('is folded into the regular warscroll\'s row', () => {
+    const regular = entry('mob', 10, 5, 2)
+    const variant = { ...entry('ashen-mob', 10, 10, 0, 5), id: 'c:ashen-mob' }
+    const lonely = { ...entry('ashen-hero', 1, 1, 1), id: 'c:ashen-hero' }
+    const out = foldVariantRows(
+      [regular, variant, lonely],
+      new Map([
+        ['ashen-mob', { id: 'mob', name: 'Mob' }],
+        ['ashen-hero', { id: 'hero', name: 'Hero' }],
+      ]),
+      (id) => `c:${id}`,
+    )
+    expect(out.remove).toEqual(['c:ashen-mob', 'c:ashen-hero'])
+    expect(out.save.map((e) => [e.entryId, e.name, e.bought, e.assembled, e.painted, e.planned])).toEqual([
+      ['mob', 'mob', 20, 15, 2, 5],
+      ['hero', 'Hero', 1, 1, 1, 0],
+    ])
+    expect(out.save[1]!.id).toBe('c:hero')
   })
 })

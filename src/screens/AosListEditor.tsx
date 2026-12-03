@@ -19,11 +19,12 @@ import {
   regimentCandidates,
   REGIMENT_UNITS,
   renownCandidates,
+  seasonalLabels,
   terrainCandidates,
   unitCost,
   validateAosList,
 } from '@/aos/army'
-import { bookOf } from '@/aos/book'
+import { bookOf, collectedUnder } from '@/aos/book'
 import { getAosList, saveAosList } from '@/aos/store'
 import type { AosIssue, AosList, AosUnit } from '@/aos/types'
 import { SYNCED } from '@/sync/engine'
@@ -67,7 +68,7 @@ export function AosListEditor() {
     return () => window.removeEventListener(SYNCED, load)
   }, [listId])
 
-  const book = useMemo(() => (catalogue ? bookOf(catalogue) : null), [catalogue])
+  const book = useMemo(() => (catalogue && list ? bookOf(catalogue, list) : null), [catalogue, list])
   const options = useMemo(() => factionOptions(book?.groups ?? []), [book])
 
   if (list === undefined) return <p>Loading…</p>
@@ -146,6 +147,22 @@ export function AosListEditor() {
       </p>
       <div className="rosters__form aoslist__limit">
         <PointsLimitField label="Points limit" value={list.pointsLimit} onChange={(pointsLimit) => update({ ...list, pointsLimit })} />
+        {seasonalLabels(book).map((label) => (
+          <label key={label} className="aoslist__seasonal">
+            <input
+              type="checkbox"
+              checked={Boolean(list.seasonal)}
+              onChange={(e) => {
+                const next = { ...list }
+                if (e.target.checked) next.seasonal = true
+                else delete next.seasonal
+                update(next)
+              }}
+            />
+            Use {label} warscrolls
+            <span className="muted"> — wherever a unit has one, and only then</span>
+          </label>
+        ))}
       </div>
 
       {armyIssues.length > 0 && <IssueList issues={armyIssues} />}
@@ -412,7 +429,7 @@ function UnitRow({
   onChange: (change: Partial<AosUnit>) => void
 }) {
   const [open, setOpen] = useState(false)
-  const own = ownedLabel(owned.get(unit.sheetId))
+  const own = ownedLabel(owned.get(sheet ? collectedUnder(sheet) : unit.sheetId))
   return (
     <div className={`aoslist__unit${lead ? ' aoslist__unit--lead' : ''}`}>
       <div className="aoslist__unitHead">
@@ -487,7 +504,7 @@ function SheetPicker({
       {shown.length === 0 && <p className="muted">Nothing here can be added.</p>}
       <ul className="picker__list">
         {shown.map((s) => {
-          const own = ownedLabel(owned.get(s.id))
+          const own = ownedLabel(owned.get(collectedUnder(s)))
           return (
             <li key={s.id} className="picker__item">
               <div className="picker__row">

@@ -57,7 +57,7 @@ export type AosBundle = {
 }
 
 /** Bump when the parsed model changes: installed factions re-parse from their bundle. */
-export const AOS_PARSER_VERSION = 3
+export const AOS_PARSER_VERSION = 4
 
 /** The id an installed AoS faction goes by, beside BSData's catalogue ids. */
 export const aosCatalogueId = (factionId: string) => `aos:${factionId}`
@@ -373,6 +373,14 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
         bundle.fullTexts?.[`faction|${fullTextKey(row['name'] ?? '')}`],
       ),
     )
+  }
+
+  // A season's alternative warscroll carries the regular one's name after the season's own label.
+  for (const variant of datasheets.filter((d) => d.aos?.season && d.role !== 'Regiment of Renown')) {
+    const base = datasheets
+      .filter((d) => d !== variant && !d.aos?.season && d.role !== 'Regiment of Renown' && variant.name.endsWith(` ${d.name}`))
+      .sort((a, b) => b.name.length - a.name.length)[0]
+    if (base) variant.aos = { ...variant.aos, variantOf: base.id, baseName: base.name, variantLabel: variant.name.slice(0, -base.name.length).trim() }
   }
 
   // A Regiment of Renown's members, matched to the warscrolls the bundle carries.

@@ -15,7 +15,7 @@ import {
   withCount,
   type RowFilter,
 } from '@/collection/collection'
-import { getCollection, newEntry, saveEntry } from '@/collection/store'
+import { foldVariants, getCollection, newEntry, saveEntry } from '@/collection/store'
 import { SYNCED } from '@/sync/engine'
 import { COUNTS, STAGE_LABELS, type CollectionEntry, type Count } from '@/collection/types'
 import './Datasheets.css'
@@ -48,12 +48,14 @@ export function Collection() {
 
   useEffect(() => {
     if (!catalogueId) return
-    const load = () => void getCollection(catalogueId).then(setEntries)
+    const sheetsHere = catalogues?.find((c) => c.id === catalogueId)?.parsed.datasheets ?? []
+    // A season's alternative warscroll is kept under the regular one (the same models).
+    const load = () => void foldVariants(catalogueId, sheetsHere).then(() => getCollection(catalogueId)).then(setEntries)
     load()
     // Saving may bring rows changed on another device.
     window.addEventListener(SYNCED, load)
     return () => window.removeEventListener(SYNCED, load)
-  }, [catalogueId])
+  }, [catalogueId, catalogues])
 
   const record = catalogues?.find((c) => c.id === catalogueId)
   const sheets = useMemo(
@@ -93,7 +95,8 @@ export function Collection() {
   const needle = query.trim().toLowerCase()
   const matches = needle
     ? (record.parsed.datasheets ?? [])
-        .filter((s) => !owned.has(s.id) && !isLegends(s) && s.name.toLowerCase().includes(needle))
+        // A season's alternative warscroll is the same models as the regular one: collected under it.
+        .filter((s) => !owned.has(s.id) && !isLegends(s) && !s.aos?.variantOf && !s.aos?.renownOnly && s.role !== 'Regiment of Renown' && s.name.toLowerCase().includes(needle))
         .sort((a, b) => a.name.localeCompare(b.name))
         .slice(0, 20)
     : []

@@ -189,6 +189,15 @@ export type AosProfile = {
   renown?: { members: { label: string; count: string; sheetId?: string }[] }
   /** Another faction's unit, in the bundle only as a member of a Regiment of Renown. */
   renownOnly?: boolean
+  /**
+   * A season's alternative warscroll ("Scourge of Aqshy Melusai Ironscale"):
+   * the regular warscroll's id it stands in for, its name, and the season's
+   * label ("Scourge of Aqshy"). The same models; rules that name the regular
+   * unit name this one too.
+   */
+  variantOf?: string
+  baseName?: string
+  variantLabel?: string
 }
 
 /** One item of a hero's regiment options: "0-1 Coven Matriarch", "Any AELF", "The Shadow Queen (required)". */
