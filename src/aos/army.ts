@@ -236,8 +236,11 @@ export function factionOptions(groups: readonly AosRuleGroup[]) {
   const types = [...new Set(groups.map((g) => g.type))]
   const variant = (type: string) =>
     !STANDARD.includes(type) && !['Heroic Traits', 'Artefacts of Power'].includes(type) && ofType(type).some((g) => SECTION_NAMES.has(norm(g.name)))
+  // Path to Glory's tables and a Spearhead's regiment abilities are not matched play's.
+  const otherMode = (type: string) =>
+    /path to glory/i.test(type) || ofType(type).some((g) => /^pick 1 of the following regiment abilities/i.test(g.description ?? ''))
   const enhancementTables: EnhancementTable[] = types
-    .filter((t) => !STANDARD.includes(t) && !variant(t))
+    .filter((t) => !STANDARD.includes(t) && !variant(t) && !otherMode(t))
     .map((table) => {
       const description = ofType(table).find((g) => g.description)?.description
       return { table, ...(description ? { description } : {}), options: ofType(table).flatMap((g) => g.abilities) }
@@ -264,7 +267,10 @@ export function eligibleFor(table: EnhancementTable, sheet: Datasheet): boolean 
     .map((m) => ({ negated: Boolean(m[1]), phrase: m[2]!.trim() }))
     .filter((p) => p.phrase.length > 1)
   if (phrases.length === 0) return isHero(sheet)
-  return phrases.every((p) => matchesSelector(sheet, p.phrase) !== p.negated)
+  // "…given to MONSTERS", "…OGOR HEROES": the line speaks in plurals, the keywords are singular.
+  const answers = (phrase: string) =>
+    matchesSelector(sheet, phrase) || [phrase.replace(/ES$/, ''), phrase.replace(/S$/, '')].some((p) => p !== phrase && matchesSelector(sheet, p))
+  return phrases.every((p) => answers(p.phrase) !== p.negated)
 }
 
 // --- points ---------------------------------------------------------------------
@@ -278,7 +284,12 @@ export const unitCost = (sheet: Datasheet | undefined, reinforced = false): numb
 }
 
 /** Every unit's points (an auxiliary unit with its surcharge) and the total. */
-export function pointsOf(list: AosList, book: AosBook): { total: number; units: Record<string, number> } {
+/**
+ * Every unit's points (an auxiliary unit with its surcharge), what the army's
+ * choices cost on top (a battle formation, lores, enhancements — the faction
+ * page's battle profiles), and the total.
+ */
+export function pointsOf(list: AosList, book: AosBook): { total: number; units: Record<string, number>; extras: { label: string; points: number }[] } {
   const units: Record<string, number> = {}
   const price = (u: AosUnit, extra = 0) => (units[u.id] = unitCost(sheetOf(book, u.sheetId), u.reinforced) + extra)
   for (const r of list.regiments) {
@@ -288,7 +299,24 @@ export function pointsOf(list: AosList, book: AosBook): { total: number; units: 
   list.auxiliary.forEach((u, i) => price(u, AUXILIARY_STEP * i))
   if (list.terrain) price(list.terrain)
   if (list.regimentOfRenown) price(list.regimentOfRenown)
-  return { total: Object.values(units).reduce((a, b) => a + b, 0), units }
+  const extras: { label: string; points: number }[] = []
+  const chosen: [string | undefined, string][] = [
+    [list.formation, 'Battle Formations'],
+    [list.spellLore, 'Spell Lore'],
+    [list.prayerLore, 'Prayer Lore'],
+    [list.manifestationLore, 'Manifestation Lore'],
+  ]
+  for (const [name, type] of chosen) {
+    const group = name ? book.groups.find((g) => g.type === type && g.name === name) : undefined
+    if (group?.points) extras.push({ label: group.name, points: group.points })
+  }
+  const tables = factionOptions(book.groups).enhancementTables
+  for (const e of list.enhancements) {
+    const points = tables.find((t) => t.table === e.table)?.options.find((o) => o.name === e.name)?.points
+    if (points) extras.push({ label: e.name, points })
+  }
+  const total = Object.values(units).reduce((a, b) => a + b, 0) + extras.reduce((a, b) => a + b.points, 0)
+  return { total, units, extras }
 }
 
 /** Every unit in the list with where it stands. */

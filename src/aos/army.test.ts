@@ -3,6 +3,7 @@ import type { AosRuleGroup, Datasheet } from '@/data/model'
 import {
   addRegiment,
   addToRegiment,
+  eligibleFor,
   auxiliaryCandidates,
   heroCandidates,
   namesUnit,
@@ -56,13 +57,16 @@ const hiredMember = sheet('Hired Captain', { hero: true, cost: 100, aos: { renow
 
 const groups: AosRuleGroup[] = [
   { type: 'Battle Traits', name: 'Battle Traits', abilities: [] },
-  { type: 'Battle Formations', name: 'Swift Coven', abilities: [] },
+  { type: 'Battle Formations', name: 'Swift Coven', points: 20, abilities: [] },
   { type: 'Battle Formations', name: 'Slow Coven', abilities: [] },
   { type: 'Heroic Traits', name: 'Paragons', description: 'HERO only', abilities: [{ id: 'h1', name: 'Bold', kind: 'faction', text: '' }, { id: 'h2', name: 'Brave', kind: 'faction', text: '' }] },
   { type: 'Artefacts of Power', name: 'Gifts', description: 'HERO only', abilities: [{ id: 'a1', name: 'Blade', kind: 'faction', text: '' }] },
-  { type: 'Boons', name: 'Boons', description: 'Can only be given to non- HERO BLADE SISTERS units.', abilities: [{ id: 'b1', name: 'Boon', kind: 'faction', text: '' }] },
+  { type: 'Monstrous Traits', name: 'Monstrous Traits', description: 'Monstrous Traits are enhancements that can only be given to MONSTERS.', abilities: [{ id: 'm1', name: 'Scales', kind: 'faction', text: '' }] },
+  { type: 'PATH TO GLORY', name: 'Mounts', abilities: [{ id: 'p1', name: 'Steed', kind: 'faction', text: '' }] },
+  { type: 'Spear Band', name: 'Regiment Rules', description: 'Pick 1 of the following regiment abilities.', abilities: [{ id: 's1', name: 'Charge!', kind: 'faction', text: '' }] },
+  { type: 'Boons', name: 'Boons', description: 'Can only be given to non- HERO BLADE SISTERS units.', abilities: [{ id: 'b1', name: 'Boon', kind: 'faction', text: '', points: 10 }] },
   { type: 'Spell Lore', name: 'Lore of Knives', abilities: [] },
-  { type: 'Prayer Lore', name: 'Hymns', abilities: [] },
+  { type: 'Prayer Lore', name: 'Hymns', points: 15, abilities: [] },
   { type: 'Manifestation Lore', name: 'Spirits', abilities: [] },
   { type: 'Grim Host', name: 'Battle Traits', abilities: [] },
   { type: 'Grim Host', name: 'Heroic Traits', abilities: [] },
@@ -248,7 +252,7 @@ describe('the faction rules a list picks from', () => {
     expect(options.spellLores.map((g) => g.name)).toEqual(['Lore of Knives'])
     expect(options.prayerLores.map((g) => g.name)).toEqual(['Hymns'])
     expect(options.manifestationLores.map((g) => g.name)).toEqual(['Spirits'])
-    expect(options.enhancementTables.map((t) => t.table)).toEqual(['Heroic Traits', 'Artefacts of Power', 'Boons'])
+    expect(options.enhancementTables.map((t) => t.table)).toEqual(['Heroic Traits', 'Artefacts of Power', 'Monstrous Traits', 'Boons'])
   })
 
   it('knows the handbook season by the date', () => {
@@ -285,5 +289,37 @@ describe("a season's alternative warscrolls", () => {
     expect(errors(regimentWith(true, [dancers.id]))).toContain('This list uses Ashen warscrolls: take Ashen Dancers instead of Dancers.')
     expect(errors(regimentWith(true, [ashenDancers.id]))).toEqual([])
     expect(errors(regimentWith(true, [ashenDancers.id, dancers.id]))).toContain('Dancers: every unit of it must use the same warscroll, the regular one or Ashen Dancers.')
+  })
+})
+
+describe('what the army\'s choices cost', () => {
+  it('adds the formation, the lores and each enhancement to the total', () => {
+    let list: AosList = { id: 'l', name: 'T', game: 'aos', catalogueId: 'c', pointsLimit: 2000, regiments: [], auxiliary: [], enhancements: [], createdAt: 0, updatedAt: 0, builtWith: { version: '' } }
+    list = addRegiment(list, queen.id, book)
+    list = addToRegiment(list, list.regiments[0]!.id, dancers.id)
+    const unitId = list.regiments[0]!.units[0]!.id
+    list = { ...list, formation: 'Swift Coven', prayerLore: 'Hymns', spellLore: 'Lore of Knives', enhancements: [{ table: 'Boons', name: 'Boon', unitId }] }
+    const points = pointsOf(list, book)
+    expect(points.extras).toEqual([
+      { label: 'Swift Coven', points: 20 },
+      { label: 'Hymns', points: 15 },
+      { label: 'Boon', points: 10 },
+    ])
+    expect(points.total).toBe(130 + 120 + 20 + 15 + 10)
+  })
+})
+
+describe('who an enhancement table is for', () => {
+  const table = (description: string) => ({ table: 't', description, options: [] })
+  it('reads a plural keyword as the unit\'s singular one', () => {
+    const beast = { ...dancers, keywords: ['MONSTER'] } as Datasheet
+    expect(eligibleFor(table('Can only be given to MONSTERS.'), beast)).toBe(true)
+    expect(eligibleFor(table('Can only be given to MONSTERS.'), dancers)).toBe(false)
+    expect(eligibleFor(table('Given to BLADE SISTERS HEROES.'), queen)).toBe(true)
+  })
+  it('gives a non-hero table to units and never to heroes', () => {
+    const boons = table('Boons are unique enhancements that can only be given to non- HERO BLADE SISTERS units. A unit can only have 1 Boon.')
+    expect(eligibleFor(boons, dancers)).toBe(true)
+    expect(eligibleFor(boons, queen)).toBe(false)
   })
 })

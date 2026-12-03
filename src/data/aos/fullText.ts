@@ -67,3 +67,21 @@ export function pagesToComplete(o: {
   for (const w of o.warscrolls) if (w.link && w.descriptions.some(isCut) && !pages.includes(w.link)) pages.push(w.link)
   return pages
 }
+
+/**
+ * The points a faction page prints in its "BATTLE PROFILE" tables (name,
+ * points) for what the export's CSV files carry no cost for: battle
+ * formations, lores, enhancements. By name key (`fullTextKey`).
+ */
+export function battleProfilePoints(html: string): Map<string, number> {
+  const points = new Map<string, number>()
+  const open = /<div[^>]*class="[^"]*\bPitchedBattleProfile\b[^"]*"[^>]*>/gi
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const block = divAt(html, m.index)
+    for (const row of block.matchAll(/<tr[^>]*>\s*<td[^>]*>((?:(?!<\/td>)[\s\S])*)<\/td>\s*<td[^>]*>\s*(\d+)\s*<\/td>\s*<\/tr>/gi)) {
+      const key = fullTextKey(row[1]!)
+      if (key && !points.has(key)) points.set(key, Number(row[2]))
+    }
+  }
+  return points
+}

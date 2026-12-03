@@ -13,7 +13,7 @@
 import { db, getSetting, setSetting } from '../db'
 import type { CatalogueRecord } from '../db'
 import { fetchThroughServer } from '@/sync/server'
-import { abilityBlocks, fullTextKey, isCut, pagesToComplete } from './fullText'
+import { abilityBlocks, battleProfilePoints, fullTextKey, isCut, pagesToComplete } from './fullText'
 import {
   AOS_EXPORT,
   AOS_FILES,
@@ -51,17 +51,22 @@ export async function downloadAosFaction(factionId: string, onStep?: (step: stri
     link: w['link'] ?? '',
     descriptions: abilities.filter((a) => a['warscroll_id'] === w['id']).map((a) => a['description'] ?? ''),
   }))
-  const pages = pagesToComplete({
+  const completing = pagesToComplete({
     factionPage,
     warscrolls,
     factionDescriptions: rules.map((r) => r['description'] ?? ''),
   })
+  // The faction page is always read: its battle profiles hold the points of formations, lores and enhancements.
+  const pages = factionPage && !completing.includes(factionPage) ? [factionPage, ...completing] : completing
+  let profilePoints: Record<string, number> | undefined
   const fullTexts: Record<string, string> = {}
   for (const [i, page] of pages.entries()) {
-    onStep?.(`Completing cut texts (${i + 1}/${pages.length})`)
+    onStep?.(`Reading the faction's pages (${i + 1}/${pages.length})`)
     let blocks: Map<string, string>
     try {
-      blocks = abilityBlocks(await fetchThroughServer(page))
+      const html = await fetchThroughServer(page)
+      if (page === factionPage) profilePoints = Object.fromEntries(battleProfilePoints(html))
+      blocks = abilityBlocks(html)
     } catch {
       continue // The export's own text, cut short, is still better than none.
     }
@@ -78,7 +83,7 @@ export async function downloadAosFaction(factionId: string, onStep?: (step: stri
       }
     }
   }
-  return { ...bundle, fullTexts }
+  return { ...bundle, fullTexts, ...(profilePoints ? { profilePoints } : {}) }
 }
 
 /** Installs (or updates) a faction here and shares it with the account's other devices. */

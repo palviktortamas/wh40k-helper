@@ -54,10 +54,16 @@ export type AosBundle = {
    * for a faction rule.
    */
   fullTexts?: Record<string, string>
+  /**
+   * Points the faction page's battle profiles print for battle formations,
+   * lores and enhancements, by name key (`fullTextKey`). The CSV files carry
+   * none. Absent on bundles saved before it was read.
+   */
+  profilePoints?: Record<string, number>
 }
 
 /** Bump when the parsed model changes: installed factions re-parse from their bundle. */
-export const AOS_PARSER_VERSION = 4
+export const AOS_PARSER_VERSION = 5
 
 /** The id an installed AoS faction goes by, beside BSData's catalogue ids. */
 export const aosCatalogueId = (factionId: string) => `aos:${factionId}`
@@ -362,17 +368,18 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
     let group = groups.find((g) => g.type === type && g.name === name)
     if (!group) {
       const description = subtypeLine.get(row['subtype_id'] ?? '')
-      groups.push((group = { type, name, ...(description ? { description } : {}), abilities: [] }))
+      const points = bundle.profilePoints?.[fullTextKey(name)]
+      groups.push((group = { type, name, ...(description ? { description } : {}), ...(points !== undefined ? { points } : {}), abilities: [] }))
     }
-    group.abilities.push(
-      abilityOf(
-        row,
-        `${bundle.factionId}:${row['subtype_id'] || row['type_id']}:${row['line']}:${group.abilities.length}`,
-        'faction',
-        titleCase(clean(row['name'] ?? '')),
-        bundle.fullTexts?.[`faction|${fullTextKey(row['name'] ?? '')}`],
-      ),
+    const ability = abilityOf(
+      row,
+      `${bundle.factionId}:${row['subtype_id'] || row['type_id']}:${row['line']}:${group.abilities.length}`,
+      'faction',
+      titleCase(clean(row['name'] ?? '')),
+      bundle.fullTexts?.[`faction|${fullTextKey(row['name'] ?? '')}`],
     )
+    const points = bundle.profilePoints?.[fullTextKey(row['name'] ?? '')]
+    group.abilities.push(points !== undefined ? { ...ability, points } : ability)
   }
 
   // A season's alternative warscroll carries the regular one's name after the season's own label.
@@ -412,9 +419,14 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
     aos: {
       version: bundle.version,
       ruleGroups: groups,
-      ...(bundle.files.organisation === undefined || bundle.files.subtypes === undefined
-        ? { missing: ['Regiments of Renown', 'who may take each enhancement'] }
-        : {}),
+      ...(() => {
+        const missing = [
+          ...(bundle.files.organisation === undefined ? ['Regiments of Renown'] : []),
+          ...(bundle.files.subtypes === undefined ? ['who may take each enhancement'] : []),
+          ...(bundle.profilePoints === undefined ? ['the points of formations, lores and enhancements'] : []),
+        ]
+        return missing.length > 0 ? { missing } : {}
+      })(),
     },
   }
 }

@@ -254,7 +254,7 @@ export function Data() {
                 </div>
                 {record.parsed.game === 'aos' ? (
                   <p className="data__meta">
-                    Age of Sigmar · {record.parsed.datasheets.length} warscrolls ·{' '}
+                    Age of Sigmar · {record.parsed.datasheets.filter((d) => !d.aos?.renownOnly && d.role !== 'Regiment of Renown').length} warscrolls ·{' '}
                     {record.parsed.aos?.ruleGroups.length ?? 0} groups of faction rules · Wahapedia,{' '}
                     {(record.versions.pointsVersion ?? '').slice(0, 10)} · the same on every device you log in on
                     {record.parsed.aos?.missing && (

@@ -2574,3 +2574,23 @@ handbook's rule.
 - Walked through in headless Chrome on a fresh download of the export.
 - Open: lore, battle formation and some enhancement **points** are printed only on the faction
   page's battle profiles, not in the export's CSV files, so the builder does not count them yet.
+  (Done the same day, below.)
+
+## Done 2026-12-03 - formation, lore and enhancement points; enhancements for non-hero units
+
+- The faction page's "BATTLE PROFILE" tables (`PitchedBattleProfile` blocks, rows of name and
+  points) are read by `battleProfilePoints` (`data/aos/fullText.ts`); the install now always reads
+  the faction page, and the bundle keeps `profilePoints` by name key. The parser
+  (`AOS_PARSER_VERSION` 5) puts them on rule groups (`AosRuleGroup.points`: formations, lores) and
+  on faction abilities (`Ability.points`: enhancements). Older bundles say "Press Update to get:
+  the points of formations, lores and enhancements" on the Data card.
+- `pointsOf` returns `extras` (formation, lores, each enhancement taken) and counts them in the
+  total; the builder shows each choice's cost in its select and "Includes …" under the total.
+- Enhancement tables: a line in plurals ("given to MONSTERS", "… HEROES") now matches the singular
+  keyword; Path to Glory tables and Spearhead regiment-ability tables are no longer offered as
+  matched-play enhancement tables. The non-hero tables already worked once installed with their
+  subtype lines; an install from before the list builder lacked them (and so fell back to heroes
+  only) until updated.
+- Walked through in headless Chrome on the real export: costs on the formation and lore choices,
+  the total including them, a non-hero table offering only the non-hero unit, a hero table only
+  the hero.

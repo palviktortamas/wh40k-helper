@@ -89,6 +89,8 @@ export type Ability = {
   /** Age of Sigmar: casting or chanting value, or a command's cost. */
   value?: number
   valueType?: string
+  /** Age of Sigmar: what it costs in a list (an enhancement), from the faction page's battle profile. */
+  points?: number
 }
 
 /**
@@ -271,6 +273,8 @@ export type AosRuleGroup = {
   name: string
   /** The group's own line, often who may take it ("HERO only"). */
   description?: string
+  /** What taking it costs in a list (a battle formation, a lore), from the faction page's battle profile. */
+  points?: number
   abilities: Ability[]
 }
 

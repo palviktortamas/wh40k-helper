@@ -145,6 +145,11 @@ export function AosListEditor() {
           {errors.length === 0 ? '✓ Legal' : `✕ ${errors.length} error${errors.length === 1 ? '' : 's'}`}
         </span>
       </p>
+      {points.extras.length > 0 && (
+        <p className="muted aoslist__extras">
+          Includes {points.extras.map((x) => `${x.label} ${x.points}`).join(' · ')} pts
+        </p>
+      )}
       <div className="rosters__form aoslist__limit">
         <PointsLimitField label="Points limit" value={list.pointsLimit} onChange={(pointsLimit) => update({ ...list, pointsLimit })} />
         {seasonalLabels(book).map((label) => (
@@ -352,6 +357,7 @@ export function AosListEditor() {
                 {table.options.map((o) => (
                   <option key={o.id} value={o.name}>
                     {o.name}
+                    {o.points ? ` (${o.points} pts)` : ''}
                   </option>
                 ))}
               </select>
@@ -557,6 +563,7 @@ function GroupChoice({ label, groups, value, onChange }: { label: string; groups
           {groups.map((g) => (
             <option key={g.name} value={g.name}>
               {g.name}
+              {g.points ? ` (${g.points} pts)` : ''}
             </option>
           ))}
         </select>

@@ -239,4 +239,14 @@ describe('an Age of Sigmar faction from the export', () => {
     expect(sheet('Ashen Season Dancers')?.aos).toMatchObject({ variantOf: sheet('Dancers')!.id, variantLabel: 'Ashen Season', baseName: 'Dancers', season: '2026-27' })
     expect(sheet('Dancers')?.aos?.variantOf).toBeUndefined()
   })
+
+  it('puts the faction page\'s points on formations, lores and enhancements', () => {
+    const bundle = { ...cutBundle(full, 'AA'), profilePoints: { 'swift coven': 20, 'hymns of blood': 15, 'shiny blade': 10 } }
+    const groups = parseAosFaction(bundle).aos!.ruleGroups
+    expect(groups.find((g) => g.name === 'Swift Coven')?.points).toBe(20)
+    expect(groups.find((g) => g.name === 'Hymns of Blood')?.points).toBe(15)
+    expect(groups.find((g) => g.name === 'Gifts')?.abilities[0]?.points).toBe(10)
+    expect(parseAosFaction(bundle).aos!.missing).toBeUndefined()
+    expect(parseAosFaction(cutBundle(full, 'AA')).aos!.missing).toEqual(['the points of formations, lores and enhancements'])
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abilityBlocks, isCut, pagesToComplete, fullTextKey } from './fullText'
+import { abilityBlocks, battleProfilePoints, isCut, pagesToComplete, fullTextKey } from './fullText'
 
 // Invented markup in the site's shape — no game data.
 const block = (name: string, body: string) =>
@@ -37,5 +37,21 @@ describe('which texts the export cut short', () => {
       factionDescriptions: ['x'.repeat(1024)],
     })
     expect(pages).toEqual(['https://example.test/faction/', 'https://example.test/faction/One'])
+  })
+})
+
+describe('points from the battle profiles on a faction page', () => {
+  // Invented markup in the site's shape — no game data.
+  const profile = (rows: [string, string][]) =>
+    `<div class="BreakInsideAvoid PitchedBattleProfile ShowPitchedBattleProfile pbpBattleFormation"><div class="wsAbilityHeader">BATTLE PROFILE</div><table><tr><td class="wsBaseSizeHeader"><span class="redfont">Name</span></td><td class="wsBaseSizeHeader"><span class="redfont">Points</span></td></tr>${rows.map(([n, p]) => `<tr class="clFl sRarelyUsed"><td>${n}</td><td style="text-align:center">${p}</td></tr>`).join('')}</table></div>`
+  const page = `${profile([['Swift Coven', '20'], ['Slow Coven', '0']])}<p>text</p>${profile([['SHINY BLADE', '10'], ['Hymns of Blood', '15']])}`
+
+  it('reads every name and its points, by name key', () => {
+    const points = battleProfilePoints(page)
+    expect(points.get(fullTextKey('Swift Coven'))).toBe(20)
+    expect(points.get(fullTextKey('Slow Coven'))).toBe(0)
+    expect(points.get(fullTextKey('Shiny Blade'))).toBe(10)
+    expect(points.get(fullTextKey('hymns of blood'))).toBe(15)
+    expect(points.size).toBe(4)
   })
 })
