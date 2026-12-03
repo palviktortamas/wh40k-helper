@@ -182,6 +182,32 @@ export function addRegiment(list: AosList, heroSheetId: string, book: AosBook): 
   return { ...list, regiments: [...list.regiments, regiment] }
 }
 
+/**
+ * Puts another hero at the head of a regiment and keeps its units: the units
+ * that could only be in the old hero's regiment go, the new hero's required
+ * companions come, the general stays the regiment's leader, and what was
+ * given to the old hero (enhancements) is dropped. Units the new hero cannot
+ * take stay, for the checks to point out.
+ */
+export function changeLeader(list: AosList, regimentId: string, heroSheetId: string, book: AosBook): AosList {
+  const regiment = list.regiments.find((r) => r.id === regimentId)
+  const oldHero = regiment && sheetOf(book, regiment.hero.sheetId)
+  if (!regiment || !oldHero) return list
+  const kept = regiment.units.filter((u) => {
+    const s = sheetOf(book, u.sheetId)
+    return !(s?.aos?.onlyInRegimentOf && nameMatches(oldHero, s.aos.onlyInRegimentOf))
+  })
+  const fresh = addRegiment({ ...list, regiments: [] }, heroSheetId, book).regiments[0]!
+  const missing = fresh.units.filter((c) => !kept.some((u) => u.sheetId === c.sheetId))
+  const next: AosList = {
+    ...list,
+    regiments: list.regiments.map((r) => (r.id === regimentId ? { ...r, hero: fresh.hero, units: [...missing, ...kept] } : r)),
+    enhancements: list.enhancements.filter((e) => e.unitId !== regiment.hero.id),
+  }
+  if (list.generalId === regiment.hero.id) next.generalId = fresh.hero.id
+  return next
+}
+
 export function addToRegiment(list: AosList, regimentId: string, sheetId: string): AosList {
   return {
     ...list,

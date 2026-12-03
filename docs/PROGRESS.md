@@ -2667,3 +2667,11 @@ nothing about it. The bundle now carries the sources it uses (`files.sources`), 
 (`AOS_PARSER_VERSION` 8) makes a warscroll Legends when its publication's name says Legends, as
 well as when its notes do. An older bundle reports "which warscrolls are Legends" as missing until
 updated. On the 2026-12-03 export this marks five units of the test faction, and no battletome unit.
+
+## Done 2026-12-03 - change a regiment's leader
+
+Owner: remove a regiment's leader without deleting the whole regiment. Each regiment's hero row has
+**Change leader** (a hero picker); `changeLeader` (`aos/army.ts`, tested) keeps the regiment and its
+units, drops units that could only be in the old hero's regiment, adds the new hero's required
+companions, moves the general to the new leader, and drops what was given to the old one
+(enhancements). Units the new hero cannot take stay for the checks to flag.

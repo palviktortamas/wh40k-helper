@@ -11,6 +11,7 @@ import {
   addRegiment,
   addToRegiment,
   allUnits,
+  changeLeader,
   auxiliaryCandidates,
   eligibleFor,
   factionOptions,
@@ -223,15 +224,31 @@ export function AosListEditor() {
               onRemove={() => removeUnit(regiment.hero.id)}
               onChange={(c) => changeUnit(regiment.hero.id, c)}
               extra={
-                <button
-                  className={`button ${general ? '' : 'button--quiet'} aoslist__general`}
-                  aria-pressed={general}
-                  onClick={() => update({ ...list, generalId: regiment.hero.id })}
-                >
-                  {general ? '★ General' : 'Make general'}
-                </button>
+                <>
+                  <button
+                    className={`button ${general ? '' : 'button--quiet'} aoslist__general`}
+                    aria-pressed={general}
+                    onClick={() => update({ ...list, generalId: regiment.hero.id })}
+                  >
+                    {general ? '★ General' : 'Make general'}
+                  </button>
+                  <button className="button button--quiet" onClick={() => setPicking(`leader:${regiment.id}`)}>
+                    Change leader
+                  </button>
+                </>
               }
             />
+            {picking === `leader:${regiment.id}` && (
+              <SheetPicker
+                title={`A new leader for ${hero?.name ?? 'this'} regiment — its units stay`}
+                sheets={heroCandidates(book).filter((s) => s.id !== regiment.hero.sheetId)}
+                owned={owned}
+                models={modelsInList}
+                closeOnPick
+                onPick={(s) => update(changeLeader(list, regiment.id, s.id, book))}
+                onClose={() => setPicking(null)}
+              />
+            )}
             <ul className="aoslist__units">
               {regiment.units.map((unit) => (
                 <li key={unit.id}>

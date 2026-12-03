@@ -3,6 +3,7 @@ import type { AosRuleGroup, Datasheet } from '@/data/model'
 import {
   addRegiment,
   addToRegiment,
+  changeLeader,
   eligibleFor,
   auxiliaryCandidates,
   heroCandidates,
@@ -345,5 +346,44 @@ describe('units announced for Warhammer Legends', () => {
     list = addRegiment(list, queen.id, withRetiring)
     list = addToRegiment(list, list.regiments[0]!.id, retiring.id)
     expect(validateAosList({ ...list, generalId: list.regiments[0]!.hero.id }, withRetiring).filter((i) => i.severity === 'error')).toEqual([])
+  })
+})
+
+describe('changing a regiment\'s leader', () => {
+  const start = () => {
+    let list: AosList = { id: 'l', name: 'T', game: 'aos', catalogueId: 'c', pointsLimit: 2000, regiments: [], auxiliary: [], enhancements: [], createdAt: 0, updatedAt: 0, builtWith: { version: '' } }
+    list = addRegiment(list, goddess.id, book)
+    list = addToRegiment(list, list.regiments[0]!.id, dancers.id)
+    const hero = list.regiments[0]!.hero.id
+    return { ...list, generalId: hero, enhancements: [{ table: 'Heroic Traits', name: 'Bold', unitId: hero }] }
+  }
+
+  it('keeps the units, drops the old hero\'s own companion, and keeps the general', () => {
+    const before = start()
+    expect(before.regiments[0]!.units.map((u) => u.sheetId)).toEqual([serpent.id, dancers.id])
+    const after = changeLeader(before, before.regiments[0]!.id, queen.id, book)
+    const regiment = after.regiments[0]!
+    expect(regiment.id).toBe(before.regiments[0]!.id)
+    expect(regiment.hero.sheetId).toBe(queen.id)
+    expect(regiment.units.map((u) => u.sheetId)).toEqual([dancers.id])
+    expect(after.generalId).toBe(regiment.hero.id)
+    expect(after.enhancements).toEqual([])
+    expect(errors(after)).toEqual([])
+  })
+
+  it('brings the new hero\'s required companion along', () => {
+    let list: AosList = { id: 'l', name: 'T', game: 'aos', catalogueId: 'c', pointsLimit: 2000, regiments: [], auxiliary: [], enhancements: [], createdAt: 0, updatedAt: 0, builtWith: { version: '' } }
+    list = addRegiment(list, queen.id, book)
+    list = addToRegiment(list, list.regiments[0]!.id, dancers.id)
+    const after = changeLeader(list, list.regiments[0]!.id, goddess.id, book)
+    expect(after.regiments[0]!.units.map((u) => u.sheetId)).toEqual([serpent.id, dancers.id])
+  })
+
+  it('leaves a unit the new hero cannot take in place, for the checks to say so', () => {
+    let list: AosList = { id: 'l', name: 'T', game: 'aos', catalogueId: 'c', pointsLimit: 2000, regiments: [], auxiliary: [], enhancements: [], createdAt: 0, updatedAt: 0, builtWith: { version: '' } }
+    list = addRegiment(list, queen.id, book)
+    list = addToRegiment(list, list.regiments[0]!.id, dancers.id)
+    const after = changeLeader({ ...list, generalId: list.regiments[0]!.hero.id }, list.regiments[0]!.id, brute.id, book)
+    expect(errors(after)).toContain('Dancers cannot join Brute Hero’s regiment.')
   })
 })
