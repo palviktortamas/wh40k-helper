@@ -32,6 +32,7 @@ export const AOS_FILES = {
   subtypes: 'Faction_ability_subtypes.csv',
   organisation: 'Warscrolls_organisation.csv',
   rorFactions: 'Warscrolls_RoRfactions.csv',
+  sources: 'Source.csv',
   lastUpdate: 'Last_update.csv',
 } as const
 
@@ -44,9 +45,11 @@ export type AosBundle = {
   /** The export's date, "2026-11-22 21:15:57". */
   version: string
   /** `subtypes` is absent from bundles saved before it was fetched. */
-  files: Omit<AosExport, 'factions' | 'lastUpdate' | 'subtypes' | 'organisation' | 'rorFactions'> & {
+  files: Omit<AosExport, 'factions' | 'lastUpdate' | 'subtypes' | 'organisation' | 'rorFactions' | 'sources'> & {
     subtypes?: string
     organisation?: string
+    /** The publications the warscrolls come from ("Legends Warscrolls" among them). */
+    sources?: string
   }
   /**
    * Whole texts for the descriptions the export cut short (`fullText.ts`), by
@@ -65,7 +68,7 @@ export type AosBundle = {
 }
 
 /** Bump when the parsed model changes: installed factions re-parse from their bundle. */
-export const AOS_PARSER_VERSION = 7
+export const AOS_PARSER_VERSION = 8
 
 /** The id an installed AoS faction goes by, beside BSData's catalogue ids. */
 export const aosCatalogueId = (factionId: string) => `aos:${factionId}`
@@ -114,6 +117,7 @@ export function cutBundle(full: AosExport, factionId: string): AosBundle {
   const warscrolls = cut(full.warscrolls, keep)
   const ids = new Set(parsePipeCsv(warscrolls).map((w) => w['id']))
   const ofOurs = (row: Record<string, string>) => ids.has(row['warscroll_id'])
+  const usedSources = new Set(parsePipeCsv(warscrolls).map((w) => w['source_id'] ?? ''))
   return {
     factionId,
     factionName: faction.name,
@@ -126,6 +130,7 @@ export function cutBundle(full: AosExport, factionId: string): AosBundle {
       factionAbilities: cut(full.factionAbilities, (r) => r['faction_id'] === factionId),
       subtypes: cut(full.subtypes, (r) => r['faction_id'] === factionId),
       organisation: cut(full.organisation, ofOurs),
+      sources: cut(full.sources, (r) => usedSources.has(r['id'] ?? '')),
     },
   }
 }
@@ -328,6 +333,11 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
   const weapons = byWarscroll(bundle.files.weapons)
   const keywords = byWarscroll(bundle.files.keywords)
 
+  const legendsSources = new Set(
+    parsePipeCsv(bundle.files.sources ?? '')
+      .filter((r) => /\blegends\b/i.test(r['name'] ?? ''))
+      .map((r) => r['id'] ?? ''),
+  )
   const datasheets: Datasheet[] = []
   for (const w of parsePipeCsv(bundle.files.warscrolls)) {
     // Placeholder rows ("virtual") stand in for variants on the site — except
@@ -345,7 +355,9 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
     const keyword = (r: Record<string, string>) => (value(r['parameter']) ? `${r['keyword']} (${r['parameter']})` : r['keyword'] ?? '')
     const notes = clean(w['notes'] ?? '')
     // "Legends Warscroll" heads the notes of a unit already there.
-    const legendsFrom = /^legends warscroll/i.test(notes) ? '1970-01-01' : legendsDate(notes)
+    // A warscroll is Legends when its notes say so, or when the publication it is filed under is
+    // the Legends one (the notes of those often say nothing).
+    const legendsFrom = /^legends warscroll/i.test(notes) || legendsSources.has(w['source_id'] ?? '') ? '1970-01-01' : legendsDate(notes)
     const hero = /\bhero\b/i.test(w['role'] ?? '')
     const regimentOptions = clean(w['regiment_options'] ?? '')
     datasheets.push({
@@ -456,6 +468,7 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
           ...(bundle.files.subtypes === undefined ? ['who may take each enhancement'] : []),
           ...(bundle.profilePoints === undefined ? ['the points of formations, lores and enhancements'] : []),
           ...(bundle.coreCommands === undefined ? ['the commands'] : []),
+          ...(bundle.files.sources === undefined ? ['which warscrolls are Legends'] : []),
         ]
         return missing.length > 0 ? { missing } : {}
       })(),

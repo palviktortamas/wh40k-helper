@@ -2658,3 +2658,12 @@ buffs like enhancements."
   Bought / Assembled / Painted), counting the list's own models against the collection as the 40k
   picker does (`hasStage`, a season's version under its regular unit).
 - Magic tab: Spells, Prayers and Manifestations (whatever sets one up, spell or prayer) apart.
+
+## Done 2026-12-03 - Legends warscrolls known by their publication
+
+Owner: some units offered were not valid. They were Legends: the export files them under the
+"Legends Warscrolls" publication (`Warscrolls.source_id` → `Source.csv`), while their notes say
+nothing about it. The bundle now carries the sources it uses (`files.sources`), and the parser
+(`AOS_PARSER_VERSION` 8) makes a warscroll Legends when its publication's name says Legends, as
+well as when its notes do. An older bundle reports "which warscrolls are Legends" as missing until
+updated. On the 2026-12-03 export this marks five units of the test faction, and no battletome unit.

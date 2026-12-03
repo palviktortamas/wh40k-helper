@@ -28,6 +28,8 @@ const full: AosExport = {
       '22|Not For Us|BB||flavour||||Regiment of Renown|true|false|x|||||||100',
       '23|Raid Captain|BB||flavour|Any BB|||Infantry Hero|false|false|x|6"|4+|2|5||1|100',
       '24|Stranger|BB||flavour||||Infantry|false|false|x|6"|4+|1|1||10|100',
+      '26|Old Arena Band|AA|S1|flavour||This unit cannot be reinforced.||Infantry|false|true|x|6"|5+|1|2|6+|5|70',
+      '27|Book Dancers|AA|S2|flavour||||Infantry|false|false|x|6"|5+|1|1|6+|10|100',
       '25|Ashen Season Dancers|AA||flavour||This unit is legal for Matched Play for battles fought using the General’s Handbook 2026-27 battlepack.||Infantry|false|false|x|6"|5+|1|1|6+|10|110',
     ],
   ),
@@ -77,6 +79,7 @@ const full: AosExport = {
     'AA|s4|Gifts|t4|<span class="kwb">HERO</span> only|',
     'BB|s9|Battle Traits|t9||',
   ]),
+  sources: csv('id|name|type|edition|version|errata_date|errata_link', ['S1|Legends Warscrolls|Warscroll|4|||', 'S2|Battletome: Blade Sisters|Battletome|4|||']),
   lastUpdate: csv('last_update', ['2026-11-22 21:15:57']),
 }
 
@@ -260,5 +263,12 @@ describe('an Age of Sigmar faction from the export', () => {
   it('reads a Legends date spaced with non-breaking spaces', () => {
     const spaced = { ...full, warscrolls: full.warscrolls.replace('This unit will move to Warhammer Legends on 1 June 2025.', 'This unit will move to Warhammer Legends on 1\u00a0June\u00a02025.') }
     expect(parseAosFaction(cutBundle(spaced, 'AA')).datasheets.find((d) => d.name === 'Old Dancers')?.legendsFrom).toBe('2025-06-01')
+  })
+
+  it('knows a warscroll filed under the Legends publication is Legends, even when its notes are silent', () => {
+    expect(isLegends(sheet('Old Arena Band')!, new Date('2026-12-03'))).toBe(true)
+    expect(isLegends(sheet('Book Dancers')!, new Date('2026-12-03'))).toBe(false)
+    expect(cutBundle(full, 'AA').files.sources).toContain('Legends Warscrolls')
+    expect(cutBundle(full, 'AA').files.sources).toContain('Battletome: Blade Sisters')
   })
 })
