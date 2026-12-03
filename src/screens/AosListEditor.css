@@ -157,3 +157,15 @@
   margin: -0.25rem 0 0.5rem;
   font-size: 0.875rem;
 }
+
+/* What a chosen formation, lore or enhancement costs, beside its name. */
+.aoslist__cost {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.aoslist__who {
+  display: block;
+  font-weight: 400;
+  font-size: 0.875rem;
+}

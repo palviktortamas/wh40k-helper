@@ -455,12 +455,16 @@ const forTurn = (timing: string | undefined, turn: Whose) => {
   return true
 }
 
-/** The army's rules that belong to this phase of this turn (not the always-on ones). */
+/**
+ * The army's rules that belong to this phase of this turn — not the always-on
+ * ones, and not spells, prayers or commands, which have tabs of their own.
+ */
 export function phaseCues(game: AosGame, list: AosList, book: AosBook): Cue[] {
   const cues: Cue[] = []
   const seen = new Set<string>()
-  const add = (who: string, ability: Ability) => {
+  const add = (who: string, ability: Ability, groupType?: string) => {
     if (/^passive\b/i.test(ability.timing ?? '')) return
+    if (magicKind(ability, groupType) || ability.valueType === 'Command') return
     if (AOS_PHASE_OF_ABILITY[ability.phase ?? ''] !== game.phase) return
     if (!forTurn(ability.timing, game.turn)) return
     const key = `${who}:${ability.name}`
@@ -469,7 +473,7 @@ export function phaseCues(game: AosGame, list: AosList, book: AosBook): Cue[] {
     cues.push({ who, ability })
   }
   for (const unit of game.units.filter((u) => !u.destroyed)) for (const a of sheetOf(book, unit.sheetId)?.abilities ?? []) add(unit.name, a)
-  for (const { source, ability } of listRules(list, book)) add(source, ability)
+  for (const { source, type, ability } of listRules(list, book)) add(source, ability, type)
   return cues
 }
 

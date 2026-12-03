@@ -12,6 +12,7 @@
 
 import { db, getSetting, setSetting } from '../db'
 import type { CatalogueRecord } from '../db'
+import type { Ability } from '../model'
 import { fetchThroughServer } from '@/sync/server'
 import { abilityBlocks, battleProfilePoints, commandBlocks, fullTextKey, isCut, pagesToComplete } from './fullText'
 import {
@@ -19,6 +20,7 @@ import {
   AOS_FILES,
   AOS_PARSER_VERSION,
   aosCatalogueId,
+  commandsFrom,
   cutBundle,
   listAosFactions,
   parseAosFaction,
@@ -87,11 +89,31 @@ export async function downloadAosFaction(factionId: string, onStep?: (step: stri
   let coreCommands: AosBundle['coreCommands']
   try {
     onStep?.('Reading the core rules')
-    coreCommands = commandBlocks(await fetchThroughServer(`${AOS_EXPORT}/the-rules/the-core-rules/`))
+    coreCommands = commandBlocks(await fetchThroughServer(CORE_RULES_PAGE))
+    // Kept for the account too, so a faction installed before the commands were read has them.
+    if (coreCommands.length > 0) await setSetting(CORE_COMMANDS_KEY, coreCommands)
   } catch {
     coreCommands = undefined
   }
   return { ...bundle, fullTexts, ...(profilePoints ? { profilePoints } : {}), ...(coreCommands?.length ? { coreCommands } : {}) }
+}
+
+const CORE_RULES_PAGE = `${AOS_EXPORT}/the-rules/the-core-rules/`
+/** The core rules' commands, the same for every faction, kept for the account (synced). */
+export const CORE_COMMANDS_KEY = 'aos.coreCommands'
+
+/** The commands kept for the account, as abilities; none until a faction install or `loadCoreCommands` read them. */
+export async function getCoreCommands(): Promise<Ability[]> {
+  const blocks = await getSetting<AosBundle['coreCommands'] | null>(CORE_COMMANDS_KEY, null)
+  return blocks ? commandsFrom(blocks) : []
+}
+
+/** Reads the core rules page through the server for its commands, and keeps them for the account. */
+export async function loadCoreCommands(): Promise<Ability[]> {
+  const blocks = commandBlocks(await fetchThroughServer(CORE_RULES_PAGE))
+  if (blocks.length === 0) throw new Error('The core rules page held no commands.')
+  await setSetting(CORE_COMMANDS_KEY, blocks)
+  return commandsFrom(blocks)
 }
 
 /** Installs (or updates) a faction here and shares it with the account's other devices. */

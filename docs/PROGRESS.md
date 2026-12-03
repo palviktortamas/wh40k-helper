@@ -2626,3 +2626,17 @@ buffs like enhancements."
 - Walked through in headless Chrome at 390 px on the real export: an enhancement offered and applied
   as a buff, a prayer put on a unit at its higher roll, a manifestation summoned, a command used
   (points down, marked used), back a phase; no sideways scroll, no console errors.
+
+## Done 2026-12-03 - the owner's second look at the AoS game screen
+
+- Phase tab: spells, prayers and commands are left out (`phaseCues` skips what `magicKind` names
+  and `valueType` Command) — they have tabs of their own; it went from 11 rules to 2 on a hero phase.
+- Commands: every command is listed (this phase's first, then the others, nothing folded). The
+  core commands are also kept for the account as the synced setting `aos.coreCommands` (written at
+  any install, or by "Load the commands" on the tab, `loadCoreCommands`), so a faction installed
+  before the commands were read still has them (`getCoreCommands`; the game's book falls back to
+  it).
+- Unit cards: the action chips (Charged, in range, + Buff, Banish) show only once the card is
+  opened; a charged unit says so in its pills.
+- List builder: a chosen formation, lore or enhancement says its cost beside its name ("— 20 pts",
+  "— free"), and a faction installed before the costs were read shows a note linking to Data.

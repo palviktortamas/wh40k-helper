@@ -163,7 +163,8 @@ describe('an Age of Sigmar game', () => {
 
   it('names the rules worth a look in each phase of my turn', () => {
     const g = toPhase(start(), 'hero')
-    expect(phaseCues(g, list, book).map((c) => `${c.who}: ${c.ability.name}`)).toEqual(['Blade Queen: Sharpen', 'Hymns: Hymn of Murder'])
+    // The prayer is on the Magic tab, not here.
+    expect(phaseCues(g, list, book).map((c) => `${c.who}: ${c.ability.name}`)).toEqual(['Blade Queen: Sharpen'])
     const combat = toPhase(g, 'combat')
     expect(phaseCues(combat, list, book).map((c) => c.ability.name)).toEqual(['Spite'])
   })

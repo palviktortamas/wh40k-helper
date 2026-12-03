@@ -8,6 +8,7 @@ import { bookOf } from '@/aos/book'
 import type { AosBook } from '@/aos/army'
 import { getAosList } from '@/aos/store'
 import { getAosGame, saveAosGame } from '@/aos/gameStore'
+import { getCoreCommands, loadCoreCommands } from '@/data/aos/install'
 import {
   addBuff,
   advance,
@@ -68,6 +69,8 @@ export function AosGame() {
   const [tab, setTab] = useState<Tab>('units')
   /** What the bottom sheet is asking. */
   const [sheet, setSheet] = useState<SheetRequest | null>(null)
+  /** The core rules' commands kept for the account, for a faction installed before it carried them. */
+  const [accountCommands, setAccountCommands] = useState<Ability[]>([])
 
   useEffect(() => {
     if (!gameId) return
@@ -78,13 +81,18 @@ export function AosGame() {
         setList((await getAosList(g.listId)) ?? null)
         setCatalogue((await getCatalogue(g.catalogueId)) ?? null)
       }
+      setAccountCommands(await getCoreCommands())
     }
     void load()
     window.addEventListener(SYNCED, load)
     return () => window.removeEventListener(SYNCED, load)
   }, [gameId])
 
-  const book = useMemo(() => (catalogue ? bookOf(catalogue) : null), [catalogue])
+  const book = useMemo(() => {
+    if (!catalogue) return null
+    const b = bookOf(catalogue)
+    return b.commands?.length ? b : { ...b, commands: accountCommands }
+  }, [catalogue, accountCommands])
 
   if (game === undefined) return <p>Loading…</p>
   if (game === null) return <p>That game is not on this device.</p>
@@ -201,6 +209,7 @@ export function AosGame() {
           game={game}
           list={list}
           book={book}
+          onLoad={async () => setAccountCommands(await loadCoreCommands())}
           onUse={(ability) => {
             const used = useCommand(game, ability)
             update(used)
@@ -392,7 +401,8 @@ function UnitCard({
 
       {sheet && <StatStrip stats={sheet.stats} game="aos" mods={view.mods} />}
 
-      {(unit.buffs.length > 0 || view.notes.length > 0) && (
+      {(unit.buffs.length > 0 || view.notes.length > 0 || unit.charged) && (
+        // What is on the unit stays in sight; what can be done to it is under its name.
         <ul className="pills">
           {unit.buffs.map((buff) => (
             <li key={buff.id} className="pill pill--buff">
@@ -409,37 +419,40 @@ function UnitCard({
               {note}
             </li>
           ))}
+          {unit.charged && <li className="pill pill--note">Charged</li>}
         </ul>
       )}
 
-      <div className="ucard__actions">
-        <button className={`chipbtn${unit.charged ? ' chipbtn--on' : ''}`} aria-pressed={unit.charged} onClick={() => onChange({ charged: !unit.charged })}>
-          {unit.charged ? '✓ Charged' : 'Charged'}
-        </button>
-        {view.situations.map((s) => {
-          const on = unit.situations.includes(s.rule)
-          return (
-            <button
-              key={s.rule}
-              className={`chipbtn${on ? ' chipbtn--on' : ''}`}
-              aria-pressed={on}
-              title={s.when}
-              onClick={() => onChange({ situations: on ? unit.situations.filter((x) => x !== s.rule) : [...unit.situations, s.rule] })}
-            >
-              {on ? '✓ ' : ''}
-              {s.rule}: in range
-            </button>
-          )
-        })}
-        <button className="chipbtn chipbtn--add" onClick={onBuff}>
-          + Buff
-        </button>
-        {unit.manifestation && (
-          <button className="chipbtn" onClick={onBanish}>
-            Banish
+      {open && (
+        <div className="ucard__actions">
+          <button className={`chipbtn${unit.charged ? ' chipbtn--on' : ''}`} aria-pressed={unit.charged} onClick={() => onChange({ charged: !unit.charged })}>
+            {unit.charged ? '✓ Charged' : 'Charged'}
           </button>
-        )}
-      </div>
+          {view.situations.map((s) => {
+            const on = unit.situations.includes(s.rule)
+            return (
+              <button
+                key={s.rule}
+                className={`chipbtn${on ? ' chipbtn--on' : ''}`}
+                aria-pressed={on}
+                title={s.when}
+                onClick={() => onChange({ situations: on ? unit.situations.filter((x) => x !== s.rule) : [...unit.situations, s.rule] })}
+              >
+                {on ? '✓ ' : ''}
+                {s.rule}: in range
+              </button>
+            )
+          })}
+          <button className="chipbtn chipbtn--add" onClick={onBuff}>
+            + Buff
+          </button>
+          {unit.manifestation && (
+            <button className="chipbtn" onClick={onBanish}>
+              Banish
+            </button>
+          )}
+        </div>
+      )}
 
       {open && sheet && (
         <div className="ucard__more">
@@ -604,9 +617,31 @@ function MagicTab({ options, onCast, onSummon }: { options: MagicOption[]; onCas
 
 // --- commands ---------------------------------------------------------------------------
 
-function CommandsTab({ game, list, book, onUse }: { game: Game; list: AosList; book: AosBook; onUse: (a: Ability) => void }) {
+function CommandsTab({ game, list, book, onUse, onLoad }: { game: Game; list: AosList; book: AosBook; onUse: (a: Ability) => void; onLoad: () => Promise<void> }) {
+  const [loading, setLoading] = useState<string | null>(null)
   const options = commandOptions(game, list, book)
-  if (options.length === 0) return <p className="muted">No commands in this faction's data. Press Update on the faction under Data.</p>
+  if (options.length === 0)
+    return (
+      <div className="ucard">
+        <p>The core rules' commands (Rally, All-out Attack, Redeploy…) are not on this device yet.</p>
+        <button
+          className="button"
+          disabled={loading === 'busy'}
+          onClick={async () => {
+            setLoading('busy')
+            try {
+              await onLoad()
+              setLoading(null)
+            } catch (e) {
+              setLoading(e instanceof Error ? e.message : String(e))
+            }
+          }}
+        >
+          {loading === 'busy' ? 'Loading…' : 'Load the commands'}
+        </button>
+        {loading && loading !== 'busy' && <p className="issues__item issues__item--error">{loading}</p>}
+      </div>
+    )
   const now = options.filter((o) => o.now)
   const later = options.filter((o) => !o.now)
   const row = (o: (typeof options)[number]) => (
@@ -631,10 +666,8 @@ function CommandsTab({ game, list, book, onUse }: { game: Game; list: AosList; b
       <p className="muted">Commands cost command points. Each one can be used once per phase by the army, and a unit can use one command per phase.</p>
       <h3 className="aosgame__group">Now</h3>
       {now.length === 0 ? <p className="muted">None for this phase.</p> : now.map(row)}
-      <details className="aosgame__gone">
-        <summary className="tap">Other phases ({later.length})</summary>
-        {later.map(row)}
-      </details>
+      {later.length > 0 && <h3 className="aosgame__group">Other phases</h3>}
+      {later.map(row)}
     </>
   )
 }

@@ -261,6 +261,20 @@ function abilityOf(
   }
 }
 
+/** The core rules' command blocks (`commandBlocks`) as abilities: cost in `value`, phase from the timing. */
+export function commandsFrom(blocks: readonly { name: string; timing: string; cost: number; html: string }[]): Ability[] {
+  return blocks.map((c) => ({
+    id: `core:${fullTextKey(c.name)}`,
+    name: titleCase(c.name),
+    kind: 'core' as const,
+    text: marked(c.html),
+    timing: c.timing,
+    ...(phaseOfTiming(c.timing) ? { phase: phaseOfTiming(c.timing)! } : {}),
+    value: c.cost,
+    valueType: 'Command',
+  }))
+}
+
 /** "Any Hero Phase", "Enemy Charge Phase", "End of Any Turn" → the export's phase name. */
 function phaseOfTiming(timing: string): string | undefined {
   const t = timing.toLowerCase()
@@ -432,16 +446,7 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
       ruleGroups: groups,
       ...(bundle.coreCommands
         ? {
-            commands: bundle.coreCommands.map((c) => ({
-              id: `core:${fullTextKey(c.name)}`,
-              name: titleCase(c.name),
-              kind: 'core' as const,
-              text: marked(c.html),
-              timing: c.timing,
-              ...(phaseOfTiming(c.timing) ? { phase: phaseOfTiming(c.timing)! } : {}),
-              value: c.cost,
-              valueType: 'Command',
-            })),
+            commands: commandsFrom(bundle.coreCommands),
           }
         : {}),
       ...(() => {

@@ -170,6 +170,12 @@ export function AosListEditor() {
         ))}
       </div>
 
+      {catalogue.parsed.aos?.missing && (
+        <p className="issues__item issues__item--warning">
+          This faction was installed before the app read {catalogue.parsed.aos.missing.join(', ')}. Press <strong>Update</strong> on it under{' '}
+          <Link to="/data">Data</Link> — until then those costs are not counted.
+        </p>
+      )}
       {armyIssues.length > 0 && <IssueList issues={armyIssues} />}
 
       {/* --- regiments --------------------------------------------------- */}
@@ -345,7 +351,8 @@ export function AosListEditor() {
           <div key={table.table} className="aoslist__enhancement">
             <p className="aoslist__tableName">
               {table.table}
-              {table.description && <span className="muted"> — {table.description}</span>}
+              {chosen && <span className="aoslist__cost"> — {chosen.points ? `${chosen.points} pts` : 'free'}</span>}
+              {table.description && <span className="muted aoslist__who"> {table.description}</span>}
             </p>
             <div className="aoslist__pair">
               <select
@@ -557,7 +564,10 @@ function GroupChoice({ label, groups, value, onChange }: { label: string; groups
   return (
     <div className="aoslist__choice">
       <label>
-        {label}
+        <span>
+          {label}
+          {chosen && <span className="aoslist__cost"> — {chosen.points ? `${chosen.points} pts` : 'free'}</span>}
+        </span>
         <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           <option value="">None</option>
           {groups.map((g) => (
