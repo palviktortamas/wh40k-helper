@@ -167,7 +167,7 @@ export function AosGame() {
             [
               ['units', 'Army'],
               ['magic', 'Magic'],
-              ['commands', 'Commands'],
+              ['commands', 'Cmds'],
               ['phase', 'Cues'],
               ['army', 'Rules'],
             ] as const
