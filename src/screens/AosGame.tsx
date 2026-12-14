@@ -38,6 +38,7 @@ import { StatStrip, ModList } from './StatStrip'
 import { WeaponTable } from './WeaponTable'
 import { AbilityChips } from './DatasheetBody'
 import { Marked } from './Marked'
+import { roleKey } from '@/roster/roles'
 import './Rosters.css'
 import './Units.css'
 import './Game.css'
@@ -121,22 +122,24 @@ export function AosGame() {
 
   return (
     <section className="aosgame">
-      <div className="gametabs aosbar">
-        <div className="aosbar__row">
+      {/* The same bar as the 40k game: where the game is, then Next; the tabs under it. */}
+      <div className="gametabs">
+        <div className="gametabs__row">
           {/* Leaving the game is at the foot of the page, far from Next. */}
           <button className="aosbar__icon tap" aria-label="Back a phase" disabled={!game.history?.length} onClick={() => update(back(game))}>
             ◀
           </button>
-          <div className="aosbar__where">
-            <strong>{AOS_PHASE_LABELS[game.phase]}</strong>
-            <span>
-              Round {game.round} · {game.turn === 'mine' ? 'your turn' : `${game.opponentName || 'their'}${game.opponentName ? "'s" : ''} turn`} · {game.commandPoints} CP
+          <div className="gametabs__phase">
+            <span className="gametabs__round">
+              Round {Math.min(game.round, AOS_LAST_ROUND)}/{AOS_LAST_ROUND} ·{' '}
+              {game.turn === 'mine' ? 'your turn' : `${game.opponentName || 'their'}${game.opponentName ? "'s" : ''} turn`} · {game.commandPoints} CP
             </span>
+            <strong>{AOS_PHASE_LABELS[game.phase]}</strong>
           </div>
           {roundOver ? (
             game.round >= AOS_LAST_ROUND ? (
               <button
-                className="button aosbar__next"
+                className="button gametabs__next"
                 onClick={async () => {
                   if (await ask({ title: 'End the game?', message: 'The fifth battle round is over.', confirmLabel: 'End game' })) update({ ...game, status: 'finished' })
                 }}
@@ -145,37 +148,36 @@ export function AosGame() {
               </button>
             ) : (
               <span className="aosbar__priority">
-                <button className="button aosbar__next" onClick={() => next('mine')}>
+                <button className="button gametabs__next" onClick={() => next('mine')}>
                   I go first
                 </button>
-                <button className="button button--quiet aosbar__next" onClick={() => next('theirs')}>
+                <button className="button button--quiet gametabs__next" onClick={() => next('theirs')}>
                   They do
                 </button>
               </span>
             )
           ) : (
-            <button className="button aosbar__next" onClick={() => next()}>
-              Next ▶
+            <button className="button gametabs__next" onClick={() => next()} aria-label="Next phase">
+              Next ›
             </button>
           )}
         </div>
-        <div className="aosbar__row aosbar__row--second">
-          <div className="gametabs__tabs aosbar__tabs" role="tablist">
-            {(
-              [
-                ['units', 'Units'],
-                ['magic', 'Magic'],
-                ['commands', 'Commands'],
-                ['army', 'Army'],
-                ['phase', 'Phase'],
-              ] as const
-            ).map(([id, label]) => (
-              <button key={id} role="tab" className="gametabs__tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-                {label}
-                {id === 'phase' && cues.length > 0 && <span className="gametabs__count">{cues.length}</span>}
-              </button>
-            ))}
-          </div>
+        <div className="gametabs__tabs" role="tablist" aria-label="Parts of the game screen">
+          {(
+            [
+              ['units', 'Army'],
+              ['magic', 'Magic'],
+              ['commands', 'Commands'],
+              ['phase', 'Cues'],
+              ['army', 'Rules'],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} role="tab" className="gametabs__tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {label}
+              {id === 'units' && <span className="gametabs__count">{game.units.filter((u) => !u.destroyed).length}</span>}
+              {id === 'phase' && <span className={`gametabs__count${cues.length === 0 ? ' gametabs__count--zero' : ''}`}>{cues.length}</span>}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -326,22 +328,35 @@ function UnitsTab({
   )
   return (
     <>
-      {heroes.length > 0 && <h3 className="aosgame__group">Heroes</h3>}
-      {heroes.map(card)}
-      {others.length > 0 && <h3 className="aosgame__group">Units</h3>}
-      {others.map(card)}
-      {manifestations.length > 0 && <h3 className="aosgame__group">Manifestations</h3>}
-      {manifestations.map(card)}
+      {(
+        [
+          ['Heroes', heroes],
+          ['Units', others],
+          ['Manifestations', manifestations],
+        ] as const
+      ).map(([heading, units]) =>
+        units.length === 0 ? null : (
+          <section key={heading}>
+            <h3 className="aosgame__group">{heading}</h3>
+            <ul className="units">{units.map(card)}</ul>
+          </section>
+        ),
+      )}
       {gone.length > 0 && (
         <details className="aosgame__gone">
           <summary className="tap">Destroyed ({gone.length})</summary>
-          {gone.map(card)}
+          <ul className="units">{gone.map(card)}</ul>
         </details>
       )}
     </>
   )
 }
 
+/**
+ * A unit as the 40k game shows one: its role's stripe, the stat line with what
+ * the rules change, models or health, what is on it as chips, and one line of
+ * quick buttons. "More…" holds the rest — healing, Charged, buffs, weapons, rules.
+ */
 function UnitCard({
   game,
   unit,
@@ -375,97 +390,126 @@ function UnitCard({
   const heal = () =>
     single ? onChange({ damage: Math.max(0, unit.damage - 1), destroyed: false }) : onChange({ models: Math.min(unit.modelsMax, unit.models + 1), destroyed: false })
   return (
-    <article className={`ucard${unit.destroyed ? ' ucard--gone' : ''}`}>
-      <header className="ucard__head">
-        <button className="ucard__title tap" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <strong>{unit.name}</strong>
-          {unit.reinforced && <span className="ucard__tag">reinforced</span>}
-          {carried.map((a) => (
-            <span key={a.id} className="ucard__tag ucard__tag--gift" title="Enhancement">
-              ✦ {a.name}
-            </span>
-          ))}
-          <span className="ucard__chevron" aria-hidden="true">
-            {open ? '▴' : '▾'}
-          </span>
-        </button>
-        <div className="ucard__health" aria-label={single ? 'Health' : 'Models'}>
-          <button className="aosbar__step tap" aria-label={`${unit.name}: ${single ? 'one damage' : 'one model slain'}`} onClick={hurt}>
-            −
-          </button>
-          <span className={(single ? unit.damage > 0 : unit.models < unit.modelsMax) ? 'ucard__hurt' : ''}>
-            {single ? `${health - unit.damage}/${health}` : `${unit.models}/${unit.modelsMax}`}
-          </span>
-          <button className="aosbar__step tap" aria-label={`${unit.name}: ${single ? 'heal one' : 'one model back'}`} onClick={heal}>
-            +
-          </button>
-        </div>
-      </header>
-
-      {sheet && <StatStrip stats={sheet.stats} game="aos" mods={view.mods} />}
-
-      {(unit.buffs.length > 0 || view.notes.length > 0 || unit.charged) && (
-        // What is on the unit stays in sight; what can be done to it is under its name.
-        <ul className="pills">
-          {unit.buffs.map((buff) => (
-            <li key={buff.id} className="pill pill--buff">
-              <span>
-                {buffLabel(buff)} <span className="pill__when">· {DURATION_LABELS[buff.duration]}</span>
+    <li className={`units__item unit role-stripe role--${roleKey(sheet?.role)} ${unit.destroyed ? 'unit--dead' : ''}`}>
+      <div className="unit__body">
+        <button className="units__main" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="units__name">
+            {unit.name}
+            {unit.reinforced && <span className="chip">Reinforced</span>}
+            {carried.map((a) => (
+              <span key={a.id} className="chip chip--mark" title="Enhancement">
+                ✦ {a.name}
               </span>
-              <button className="pill__x" aria-label={`Remove ${buffLabel(buff)}`} onClick={() => onRemoveBuff(buff.id)}>
-                ×
-              </button>
-            </li>
-          ))}
-          {view.notes.map((note) => (
-            <li key={note} className="pill pill--note">
-              {note}
-            </li>
-          ))}
-          {unit.charged && <li className="pill pill--note">Charged</li>}
-        </ul>
-      )}
-
-      {open && (
-        <div className="ucard__actions">
-          <button className={`chipbtn${unit.charged ? ' chipbtn--on' : ''}`} aria-pressed={unit.charged} onClick={() => onChange({ charged: !unit.charged })}>
-            {unit.charged ? '✓ Charged' : 'Charged'}
-          </button>
-          {view.situations.map((s) => {
-            const on = unit.situations.includes(s.rule)
-            return (
-              <button
-                key={s.rule}
-                className={`chipbtn${on ? ' chipbtn--on' : ''}`}
-                aria-pressed={on}
-                title={s.when}
-                onClick={() => onChange({ situations: on ? unit.situations.filter((x) => x !== s.rule) : [...unit.situations, s.rule] })}
-              >
-                {on ? '✓ ' : ''}
-                {s.rule}: in range
-              </button>
-            )
-          })}
-          <button className="chipbtn chipbtn--add" onClick={onBuff}>
-            + Buff
-          </button>
-          {unit.manifestation && (
-            <button className="chipbtn" onClick={onBanish}>
-              Banish
-            </button>
+            ))}
+            {unit.destroyed && <span className="chip chip--error">✕ Destroyed</span>}
+          </span>
+          {sheet && !unit.destroyed && <StatStrip stats={sheet.stats} game="aos" mods={view.mods} {...(single ? { wounds: { current: health - unit.damage, total: health } } : {})} />}
+          <span className="unit__stats">
+            {single ? (
+              <span>
+                <strong>{health - unit.damage}</strong>/{health} health
+              </span>
+            ) : (
+              <span>
+                <strong>{unit.models}</strong>/{unit.modelsMax} models
+              </span>
+            )}
+          </span>
+          {(unit.buffs.length > 0 || view.notes.length > 0 || unit.charged) && (
+            // What is on the unit stays in sight; taking it off is under "More…".
+            <span className="unit__chips">
+              {unit.charged && <span className="chip chip--status">Charged</span>}
+              {unit.buffs.map((buff) => (
+                <span key={buff.id} className="chip chip--mark" title={`${buff.source} · ${DURATION_LABELS[buff.duration]}`}>
+                  {buffLabel(buff)}
+                </span>
+              ))}
+              {view.notes.map((note) => (
+                <span key={note} className="chip">
+                  {note}
+                </span>
+              ))}
+            </span>
           )}
-        </div>
-      )}
+        </button>
 
-      {open && sheet && (
-        <div className="ucard__more">
-          <WeaponTable title="Ranged weapons" rows={rows('ranged')} game="aos" mods={view.mods} grants={view.grants} />
-          <WeaponTable title="Melee weapons" rows={rows('melee')} game="aos" mods={view.mods} grants={view.grants} />
-          {view.mods.filter((m) => m.target === 'unit').length > 0 && <ModList mods={view.mods.filter((m) => m.target === 'unit')} />}
-          <Rules abilities={[...sheet.abilities, ...carried]} />
-        </div>
-      )}
-    </article>
+        {!unit.destroyed && (
+          <div className="unit__quick">
+            <button className="button button--quiet" onClick={hurt} aria-label={`${unit.name}: ${single ? 'one damage' : 'one model slain'}`}>
+              {single ? (
+                <>
+                  −1 W <span className="muted unit__quickWho">{health - unit.damage}/{health}</span>
+                </>
+              ) : (
+                <>
+                  −1 <span className="muted unit__quickWho">model</span>
+                </>
+              )}
+            </button>
+            <button className="button button--quiet" onClick={() => setOpen((o) => !o)}>
+              {open ? 'Less' : 'More…'}
+            </button>
+          </div>
+        )}
+
+        {open && (
+          <div className="unit__more">
+            <div className="unit__chips unit__toggles">
+              <button className="chip chip--button" onClick={heal} aria-label={`${unit.name}: ${single ? 'heal one' : 'one model back'}`}>
+                {single ? '+1 W' : '+1 model'}
+              </button>
+              <button className={`chip chip--button ${unit.charged ? 'chip--on' : ''}`} aria-pressed={unit.charged} onClick={() => onChange({ charged: !unit.charged })}>
+                Charged
+              </button>
+              <button className="chip chip--button" onClick={onBuff}>
+                + Buff
+              </button>
+              {view.situations.map((s) => {
+                const on = unit.situations.includes(s.rule)
+                return (
+                  <button
+                    key={s.rule}
+                    className={`chip chip--button ${on ? 'chip--on' : ''}`}
+                    aria-pressed={on}
+                    title={s.when}
+                    onClick={() => onChange({ situations: on ? unit.situations.filter((x) => x !== s.rule) : [...unit.situations, s.rule] })}
+                  >
+                    {s.rule}: in range
+                  </button>
+                )
+              })}
+              {unit.manifestation && (
+                <button className="chip chip--button" onClick={onBanish}>
+                  Banish
+                </button>
+              )}
+            </div>
+            {unit.buffs.length > 0 && (
+              <ul className="pills">
+                {unit.buffs.map((buff) => (
+                  <li key={buff.id} className="pill pill--buff">
+                    <span>
+                      {buffLabel(buff)} <span className="pill__when">· {buff.source} · {DURATION_LABELS[buff.duration]}</span>
+                    </span>
+                    <button className="pill__x" aria-label={`Remove ${buffLabel(buff)}`} onClick={() => onRemoveBuff(buff.id)}>
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {sheet && (
+              <>
+                <WeaponTable title="Ranged weapons" rows={rows('ranged')} game="aos" mods={view.mods} grants={view.grants} />
+                <WeaponTable title="Melee weapons" rows={rows('melee')} game="aos" mods={view.mods} grants={view.grants} />
+                {view.mods.filter((m) => m.target === 'unit').length > 0 && <ModList mods={view.mods.filter((m) => m.target === 'unit')} />}
+                <Rules abilities={[...sheet.abilities, ...carried]} />
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </li>
   )
 }
 

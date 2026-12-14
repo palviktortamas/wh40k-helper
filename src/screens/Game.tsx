@@ -73,7 +73,7 @@ export function Game() {
   const [overrides, setOverrides] = useState<Map<string, ReminderOverride>>(new Map())
   const [remindersOn, setRemindersOn] = useState(true)
   const [stratagemSet, setStratagemSet] = useState<StratagemSet | null>(null)
-  const [tab, setTab] = useState<GameTab>('turn')
+  const [tab, setTab] = useState<GameTab>('army')
   const shell = useRef<HTMLElement>(null)
   /** Where the army list was when a unit was opened, so closing it comes back there. */
   const listScroll = useRef<number | null>(null)
@@ -222,14 +222,15 @@ export function Game() {
       ? unitsToTest(game.units).length
       : 0
   const standing = game.units.filter((u) => !u.destroyed).length
+  // The owner's order: the army first, then the turn, the mission, stratagems and cues.
   const tabs: { id: GameTab; label: string; count?: number; alert?: boolean }[] = [
+    { id: 'army', label: 'Army', count: standing },
     { id: 'turn', label: 'Turn', ...(shockTests > 0 ? { count: shockTests, alert: true } : {}) },
-    ...(catalogue ? [{ id: 'cues' as GameTab, label: 'Cues', ...(remindersOn ? { count: cuesNow } : {}) }] : []),
     ...(game.mission && deck ? [{ id: 'mission' as GameTab, label: 'Mission' }] : []),
     ...(stratagemSet ? [{ id: 'strats' as GameTab, label: 'Strats', count: stratsNow }] : []),
-    { id: 'army', label: 'Army', count: standing },
+    ...(catalogue ? [{ id: 'cues' as GameTab, label: 'Cues', ...(remindersOn ? { count: cuesNow } : {}) }] : []),
   ]
-  const shown: GameTab = tabs.some((t) => t.id === tab) ? tab : 'turn'
+  const shown: GameTab = tabs.some((t) => t.id === tab) ? tab : 'army'
   const switchTab = (next: GameTab) => {
     setTab(next)
     const scroller = scrollParent(shell.current)

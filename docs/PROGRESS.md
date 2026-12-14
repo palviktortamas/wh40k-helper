@@ -2698,3 +2698,9 @@ companions, moves the general to the new leader, and drops what was given to the
 - The faction-state toggle (and its "lasts" select) is gone from the 40k unit sheet too: a state is
   given and taken off from the Cues, by the rule that grants it. The sheet still shows, while the
   unit is in a state, when it ends, the save it gives and the rules that come with it.
+- 40k game tabs in the owner's order: Army, Turn, Mission, Strats, Cues; the game opens on Army.
+- The AoS game screen now uses the 40k parts: the `gametabs` bar (round/turn/CP over the phase,
+  Next ›, with ◀ back a phase), tabs Army · Magic · Commands · Cues · Rules, and unit cards in the
+  40k markup (`units__item unit role-stripe`, stat strip, models or health line, chips for what is
+  on the unit, a one-line quick row −1 model / −1 W and More…; More holds +1 model / heal, Charged,
+  + Buff, in range, Banish, the buffs with × to remove, weapons and rules).
