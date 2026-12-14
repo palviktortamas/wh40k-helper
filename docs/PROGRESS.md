@@ -2692,3 +2692,6 @@ companions, moves the general to the new leader, and drops what was given to the
 - The 40k card's quick buttons (−1 model, −1 W, More…) stay on one line: `.unit__quick` no longer
   wraps, the buttons share the width and shrink, a long model name ellipsizes first. Measured at
   390 px: each row 44 px high. An attached character keeps its own row under its bodyguard.
+- 40k unit sheet (owner): the "This turn" row (Advanced / Fell back / Embarked / Battle-shocked) is
+  gone from the sheet — the same switches stay on the card's "More…" — and the sections read stat
+  line, Keywords, weapons, other wargear, abilities, attached characters, Loadout (casualties) last.

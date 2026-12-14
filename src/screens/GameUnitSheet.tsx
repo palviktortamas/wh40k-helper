@@ -4,7 +4,7 @@ import type { GameAction } from '@/play/actions'
 import { STATUS_LABELS, modelsAlive, modelsTotal, type Game, type GameUnit } from '@/play/types'
 import { groupModes, loadoutByModel, weaponCounts } from '@/play/weapons'
 import { hostOf } from '@/play/attached'
-import { attachedFamily, detachmentRulesFor, effectsForUnit, situationsForUnit } from '@/play/unitEffects'
+import { attachedFamily, detachmentRulesFor, effectsForUnit } from '@/play/unitEffects'
 import { roleKey } from '@/roster/roles'
 import { abilitiesInArmy } from '@/roster/armyAbilities'
 import { StatStrip } from './StatStrip'
@@ -296,16 +296,6 @@ export function GameUnitSheet({
     marks,
     attached: family,
   })
-  // The things that happened to this unit this turn which its own rules react
-  // to — and only those, so the row is short enough to be read at the table.
-  const situations = situationsForUnit({
-    unit,
-    sheet,
-    catalogue,
-    detachmentNames: game.detachmentNames,
-    marks,
-    attached: family,
-  })
   const single = unit.models.length === 1 && unit.models[0]!.total === 1 ? unit.models[0] : undefined
   const usedWeapons = useMemo(() => new Set(unit.usedWeapons ?? []), [unit.usedWeapons])
   const toggleUsed = (weaponId: string, name: string) =>
@@ -432,27 +422,6 @@ export function GameUnitSheet({
         </section>
       )}
 
-      {situations.length > 0 && (
-        <section className="marks" aria-label="What happened this turn">
-          <div className="marks__row">
-            <span className="muted marks__lead">This turn</span>
-            {situations.map((situation) => {
-              const on = unit.statuses.includes(situation.status)
-              return (
-                <button
-                  key={situation.status}
-                  className={`chip chip--toggle ${on ? 'chip--on' : ''}`}
-                  aria-pressed={on}
-                  onClick={() => dispatch({ type: 'toggleStatus', unitId: unit.id, status: situation.status })}
-                >
-                  {situation.label}
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
       {!sheet && (
         <p className="muted">
           The faction data for this unit is not installed on this device, so only the loadout is shown.
@@ -468,9 +437,14 @@ export function GameUnitSheet({
         />
       )}
 
-      {(loadout.length > 1 || modelsTotal(unit) > 1) && (
-        <Loadout groups={loadout} unitId={unit.id} dispatch={dispatch} />
+      {/* Who it is, before what it carries: keywords decide which rules reach it. */}
+      {sheet && (
+        <>
+          <h3>Keywords</h3>
+          <p className="sheet__meta">{[...sheet.keywords, ...sheet.factionKeywords].join(', ') || '—'}</p>
+        </>
       )}
+
 
       <WeaponTable
         title="Ranged weapons"
@@ -575,11 +549,10 @@ export function GameUnitSheet({
         )
       })}
 
-      {sheet && (
-        <>
-          <h3>Keywords</h3>
-          <p className="sheet__meta">{[...sheet.keywords, ...sheet.factionKeywords].join(', ') || '—'}</p>
-        </>
+
+      {/* Casualties last: the counts are read off the weapons above, and taken here. */}
+      {(loadout.length > 1 || modelsTotal(unit) > 1) && (
+        <Loadout groups={loadout} unitId={unit.id} dispatch={dispatch} />
       )}
     </article>
   )
