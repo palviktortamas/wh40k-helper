@@ -2675,3 +2675,17 @@ Owner: remove a regiment's leader without deleting the whole regiment. Each regi
 units, drops units that could only be in the old hero's regiment, adds the new hero's required
 companions, moves the general to the new leader, and drops what was given to the old one
 (enhancements). Units the new hero cannot take stay for the checks to flag.
+
+## Done 2026-12-14 - wounds on multi-wound models, and leaving a game away from Next
+
+- Owner (40k): "the warbiker models: I can't remove wounds from them." The game model always tracked
+  wounds on the model taking damage, but the unit sheet's Loadout (where casualties are taken) had
+  only − / + for whole models; the wound buttons sat in the card's "More…" list. The Loadout now
+  shows, for every model type with more than one wound, "Wounds left n/N" with −1 W / +1 W
+  (`ModelLoadout.wounds` / `currentWounds`, tested), and a card with several model types offers
+  "−1 W" beside "−1 <model>" in its quick row. Checked on the archived Orks data in headless Chrome:
+  a Warbiker went 3 → 2 → 0 and the next one started at 3/3.
+- Owner: the button back to the main menu sat in the bar beside Next, too easy to hit. Both game
+  screens (40k and AoS) now have no leave link in the sticky bar; "‹ All games" is at the foot of
+  the page (and the bottom menu's Play tab still leads there). The AoS bar is ◀ back a phase,
+  where the game is, Next ▶.

@@ -156,6 +156,9 @@ export type ModelLoadout = {
   name: string
   alive: number
   total: number
+  /** Wounds of one model, and what is left on the one taking damage now. */
+  wounds: number
+  currentWounds: number
   /** Profiles one model of this group carries — `count` is per model, not per unit. */
   rows: WeaponRow[]
   /** Wargear that matched no weapon profile, per model. */
@@ -198,6 +201,6 @@ export function loadoutByModel(
       }
       // Shooting comes before fighting at the table, so the list reads in that order.
       rows.sort((a, b) => Number(a.profile.kind === 'melee') - Number(b.profile.kind === 'melee'))
-      return { id: group.id, name: group.name, alive: group.alive, total: group.total, rows, unmatched }
+      return { id: group.id, name: group.name, alive: group.alive, total: group.total, wounds: group.wounds, currentWounds: group.currentWounds, rows, unmatched }
     })
 }

@@ -123,9 +123,7 @@ export function AosGame() {
     <section className="aosgame">
       <div className="gametabs aosbar">
         <div className="aosbar__row">
-          <Link className="aosbar__icon tap" to="/play" aria-label="Back to Play">
-            ‹
-          </Link>
+          {/* Leaving the game is at the foot of the page, far from Next. */}
           <button className="aosbar__icon tap" aria-label="Back a phase" disabled={!game.history?.length} onClick={() => update(back(game))}>
             ◀
           </button>
@@ -222,6 +220,11 @@ export function AosGame() {
 
       <p className="muted aosgame__foot">
         {game.listName} vs {game.opponentName || 'opponent'} · {game.factionName}
+      </p>
+      <p className="aosgame__leave">
+        <Link className="button button--quiet tap" to="/play">
+          ‹ All games
+        </Link>
       </p>
 
       {sheet && (

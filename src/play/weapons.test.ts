@@ -92,6 +92,11 @@ describe('loadout by model', () => {
     expect(loadoutByModel(wounded, sheet)[0]).toMatchObject({ alive: 5, total: 12 })
   })
 
+  it('carries each group\'s wounds, and what is left on the model taking damage', () => {
+    const hurt = { models: unit.models.map((g) => (g.name === 'Trooper' ? { ...g, wounds: 3, currentWounds: 1 } : g)) }
+    expect(loadoutByModel(hurt, sheet)[0]).toMatchObject({ wounds: 3, currentWounds: 1 })
+  })
+
   it('drops a model group once every model in it is dead', () => {
     const dead = { models: unit.models.map((g) => (g.name === 'Boss' ? { ...g, alive: 0 } : g)) }
     expect(loadoutByModel(dead, sheet).map((g) => g.name)).not.toContain('Boss')

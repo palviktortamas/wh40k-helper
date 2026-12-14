@@ -240,9 +240,7 @@ export function Game() {
     <section className="game" ref={shell}>
       <div className="gametabs">
         <div className="gametabs__row">
-          <Link className="sheet__back tap" to="/play">
-            ‹ Play
-          </Link>
+          {/* Leaving the game is at the foot of the page, far from Next. */}
           <button
             className="gametabs__phase"
             onClick={() => switchTab('turn')}
@@ -444,6 +442,11 @@ export function Game() {
           </ul>
         </>
       )}
+      <p className="game__leave">
+        <Link className="button button--quiet tap" to="/play">
+          ‹ All games
+        </Link>
+      </p>
     </section>
   )
 }
@@ -718,6 +721,18 @@ function UnitCard({
                 >
                   −1{' '}
                   <span className="muted unit__quickWho">{fallen.name}</span>
+                </button>
+              )}
+              {fallen && fallen.wounds > 1 && (
+                <button
+                  className="button button--quiet"
+                  title={`One wound on the ${fallen.name} taking damage (${fallen.currentWounds}/${fallen.wounds} left)`}
+                  onClick={() => dispatch({ type: 'damage', unitId: unit.id, groupId: fallen.id, amount: 1 })}
+                >
+                  −1 W{' '}
+                  <span className="muted unit__quickWho">
+                    {fallen.currentWounds}/{fallen.wounds}
+                  </span>
                 </button>
               )}
             </>

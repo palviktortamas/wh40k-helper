@@ -170,6 +170,27 @@ function Loadout({
                 </button>
               </span>
             </p>
+            {/* A model with several wounds takes them one at a time; the one taking
+                damage is the one the counter shows, and it dies at 0. */}
+            {group.wounds > 1 && group.alive > 0 && (
+              <p className="loadout__wounds">
+                <span>
+                  Wounds left <strong>{group.currentWounds}</strong>/{group.wounds}
+                </span>
+                <span className="loadout__casualties">
+                  <button aria-label={`One wound to ${group.name}`} onClick={() => dispatch({ type: 'damage', unitId, groupId: group.id, amount: 1 })}>
+                    −1 W
+                  </button>
+                  <button
+                    aria-label={`Heal one wound on ${group.name}`}
+                    disabled={group.currentWounds >= group.wounds}
+                    onClick={() => dispatch({ type: 'healModel', unitId, groupId: group.id, amount: 1 })}
+                  >
+                    +1 W
+                  </button>
+                </span>
+              </p>
+            )}
             <ul className="loadout__weapons">
               {/* One line per weapon, its firing modes after it: a two-mode
                   weapon listed as two lines reads as two weapons. */}
