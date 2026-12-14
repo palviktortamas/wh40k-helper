@@ -2695,3 +2695,6 @@ companions, moves the general to the new leader, and drops what was given to the
 - 40k unit sheet (owner): the "This turn" row (Advanced / Fell back / Embarked / Battle-shocked) is
   gone from the sheet — the same switches stay on the card's "More…" — and the sections read stat
   line, Keywords, weapons, other wargear, abilities, attached characters, Loadout (casualties) last.
+- The faction-state toggle (and its "lasts" select) is gone from the 40k unit sheet too: a state is
+  given and taken off from the Cues, by the rule that grants it. The sheet still shows, while the
+  unit is in a state, when it ends, the save it gives and the rules that come with it.
