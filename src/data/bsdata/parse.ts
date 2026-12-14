@@ -58,8 +58,9 @@ import type {
  *    abilities; rule links on nested model entries are collected; identical
  *    weapon profiles on one unit are one weapon; a relic weapon's enhancement
  *    text is its profile.
+ * 10: a datasheet carries the price list's wargear prices (`wargearPoints`).
  */
-export const PARSER_VERSION = 9
+export const PARSER_VERSION = 10
 
 const FACTION_PREFIX = 'faction:'
 /** The roster setup entry's role — army configuration, not a unit. */

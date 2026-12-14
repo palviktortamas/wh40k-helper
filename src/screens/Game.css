@@ -831,3 +831,12 @@
   margin: 2rem 0 1rem;
   text-align: center;
 }
+
+/* Stratagems that would change a weapons table, named under it. */
+.wstrats li + li {
+  margin-top: 0.25rem;
+}
+
+.wstrats__on {
+  color: var(--accent);
+}

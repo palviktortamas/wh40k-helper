@@ -1,8 +1,10 @@
-import { groupModes, type WeaponRow } from '@/play/weapons'
+import { groupModes, type WargearNote, type WeaponRow } from '@/play/weapons'
 import { grantsFor, type WeaponGrant } from '@/play/grants'
 import { appliesToWeapon, applyMod, modsFor, skillMods, woundMods, type StatMod } from '@/play/mods'
 import { ModList, modLabel } from './StatStrip'
 import type { GameId } from '@/data/model'
+import type { WeaponStratagem } from '@/stratagems/weapons'
+import { Marked } from './Marked'
 import { WEAPON_LABELS } from '@/data/games'
 import './Datasheets.css'
 
@@ -49,6 +51,9 @@ export function WeaponTable({
   mods = [],
   used,
   onToggleUsed,
+  stratagems = [],
+  inEffect,
+  notes,
   game = '40k',
 }: {
   /** Which game's column names the table wears (`data/games.ts`). */
@@ -66,6 +71,16 @@ export function WeaponTable({
    */
   used?: ReadonlySet<string>
   onToggleUsed?: (weaponId: string, name: string) => void
+  /**
+   * Stratagems that would change these weapons (`stratagems/weapons.ts`). Until
+   * one is used on the unit the numbers above do not show it, so it is named
+   * here, with when it can be used.
+   */
+  stratagems?: readonly WeaponStratagem[]
+  /** Ids of the rules already in effect on the unit: those are in the numbers already. */
+  inEffect?: ReadonlySet<string>
+  /** Wargear that changes a weapon, by profile id (`wargearOnWeapons`): said on that weapon's row. */
+  notes?: ReadonlyMap<string, readonly WargearNote[]>
 }) {
   if (rows.length === 0) return null
   const kind = rows[0]!.profile.kind
@@ -146,6 +161,16 @@ export function WeaponTable({
                         {weapon.modes.length > 1 && (
                           <span className="weapon__pick">pick one profile each time it attacks</span>
                         )}
+                        {!absent &&
+                          (notes?.get(weapon.modes[0]!.profile.id) ?? []).map((note) => (
+                            <span key={note.name} className="weapon__note">
+                              <strong>
+                                ✦ {showCount ? `${note.count}× ` : ''}
+                                {note.name}:
+                              </strong>{' '}
+                              <Marked text={note.text} />
+                            </span>
+                          ))}
                       </span>
                     )}
                     {label && <span className="weapon__mode">{label}</span>}
@@ -211,6 +236,27 @@ export function WeaponTable({
         </ul>
       )}
       {modsHere.length > 0 && <ModList mods={modsHere} />}
+      {stratagems.length > 0 && (
+        <ul className="grants wstrats" aria-label={`Stratagems for these weapons`}>
+          {stratagems.map(({ stratagem, mods: changes, abilities }) => (
+            <li key={stratagem.id}>
+              <span className="rule-chip rule-chip--cp">{stratagem.cp} CP</span>{' '}
+              <strong>{stratagem.name}</strong>:{' '}
+              {[...changes.map(modLabel), ...abilities.map((a) => `[${a}]`)].join(', ')}
+              {inEffect?.has(stratagem.id) ? (
+                <span className="wstrats__on"> — in effect</span>
+              ) : (
+                stratagem.when && (
+                  <span className="muted">
+                    {' '}
+                    — <Marked text={stratagem.when} />
+                  </span>
+                )
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {(conditional.length > 0 || modsHere.some((mod) => mod.when)) && (
         <p className="grants__note">* only while the condition above holds.</p>
       )}

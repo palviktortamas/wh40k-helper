@@ -7,7 +7,7 @@ import type { Selection } from '@/roster/types'
 import type { Datasheet, Detachment, ParsedCatalogue } from '@/data/model'
 import { COST_TYPE } from '@/data/bsdata/schema'
 import { modelGroups } from '@/play/snapshot'
-import { weaponCounts } from '@/play/weapons'
+import { weaponCounts, wargearOnWeapons } from '@/play/weapons'
 import { ruleAppliesTo } from '@/roster/detachmentRules'
 import { canResize, isAtMaxSize, modelCount, withUnitSize } from '@/roster/size'
 import { canSplit, mergeSelection, splitSelection } from '@/roster/split'
@@ -288,7 +288,10 @@ function BuiltSheet({
   detachments: Detachment[]
   catalogue: ParsedCatalogue
 }) {
-  const { rows, unmatched } = weaponCounts({ models: modelGroups(selection, sheet) }, sheet)
+  const counted = weaponCounts({ models: modelGroups(selection, sheet) }, sheet)
+  const rows = counted.rows
+  // Wargear that changes a weapon is said on that weapon's row (`wargearOnWeapons`).
+  const { notes: weaponNotes, rest: unmatched } = wargearOnWeapons(counted.unmatched, sheet.abilities, rows)
   const { grants, mods } = effectsForBuiltUnit(sheet, selection, family, detachments, catalogue)
   const keywords = [...sheet.keywords, ...sheet.factionKeywords]
   const detachmentNames = detachments.map((d) => d.name)
@@ -332,12 +335,14 @@ function BuiltSheet({
         rows={carried.filter((r) => r.profile.kind === 'ranged')}
         grants={grants}
         mods={mods}
+        notes={weaponNotes}
       />
       <WeaponTable
         title="Melee weapons"
         rows={carried.filter((r) => r.profile.kind === 'melee')}
         grants={grants}
         mods={mods}
+        notes={weaponNotes}
       />
       {carried.length === 0 && <p className="muted">No weapons chosen yet.</p>}
       {unmatched.length > 0 && (

@@ -142,6 +142,7 @@ export function Game() {
           unit={unit}
           sheets={sheets}
           catalogue={catalogue?.parsed}
+          stratagems={stratagemSet ? forDetachment(stratagemSet.stratagems, game.detachmentNames) : []}
           dispatch={dispatch}
           onBack={() => setOpenUnit(null)}
         />

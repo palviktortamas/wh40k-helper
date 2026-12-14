@@ -5,12 +5,14 @@
  */
 
 import { parse as parseYaml } from 'yaml'
-import type { Detachment, PricingBand } from '../model'
+import type { Detachment, PricingBand, WargearPoints } from '../model'
 import { titleCase } from '@/missions/types'
 
 export type MfmUnit = {
   name: string
   pricing: PricingBand[]
+  /** What each wargear option costs, where the list prices one. */
+  wargearPoints?: WargearPoints[]
   leaderTo: string[]
   supportTo: string[]
 }

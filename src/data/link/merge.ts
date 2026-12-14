@@ -7,7 +7,7 @@
  * detachments in Appendix A.3 are exactly that case.
  */
 
-import type { ParsedCatalogue, Datasheet, Detachment, PricingBand } from '../model'
+import type { ParsedCatalogue, Datasheet, Detachment, PricingBand, WargearPoints } from '../model'
 import type { MfmCatalogue } from '../mfm/parse'
 import type { SourceId } from '../sources'
 
@@ -116,12 +116,14 @@ export function mergeMfm(catalogue: ParsedCatalogue, mfm: MfmCatalogue, source: 
 
 function applyUnit(
   sheet: Datasheet,
-  mfm: { name: string; pricing: PricingBand[]; leaderTo: string[]; supportTo: string[] },
+  mfm: { name: string; pricing: PricingBand[]; wargearPoints?: WargearPoints[]; leaderTo: string[]; supportTo: string[] },
   discrepancies: Discrepancy[],
   source: SourceId,
 ): void {
   sheet.sources = [...new Set([...sheet.sources, source])]
   sheet.pricing = mfm.pricing
+  if (mfm.wargearPoints?.length) sheet.wargearPoints = mfm.wargearPoints
+  else delete sheet.wargearPoints
   if (mfm.leaderTo.length > 0) sheet.leaderTo = mfm.leaderTo
   if (mfm.supportTo.length > 0) sheet.supportTo = mfm.supportTo
 

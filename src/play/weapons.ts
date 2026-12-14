@@ -204,3 +204,34 @@ export function loadoutByModel(
       return { id: group.id, name: group.name, alive: group.alive, total: group.total, wounds: group.wounds, currentWounds: group.currentWounds, rows, unmatched }
     })
 }
+
+/** A wargear item that changes a weapon, shown on that weapon's row. */
+export type WargearNote = { name: string; count: number; text: string }
+
+/**
+ * Wargear that is not a weapon but changes one — "attacks made with this
+ * model's Big Claw can re-roll hit rolls". Its rule names the weapon, so it is
+ * put on that weapon's row (by profile id, every mode of it) instead of the
+ * "Other wargear" list, which nobody reads in the middle of a fight. Wargear
+ * whose rule names no weapon on the sheet stays in `rest`.
+ */
+export function wargearOnWeapons(
+  unmatched: readonly [string, number][],
+  abilities: readonly { name: string; text: string }[],
+  rows: readonly WeaponRow[],
+): { notes: Map<string, WargearNote[]>; rest: [string, number][] } {
+  const notes = new Map<string, WargearNote[]>()
+  const rest: [string, number][] = []
+  for (const [name, count] of unmatched) {
+    const rule = abilities.find((a) => normalise(a.name) === normalise(name))
+    const said = rule ? normalise(rule.text.replace(/<[^>]+>/g, ' ')) : ''
+    const hits = said ? rows.filter((r) => containsWord(said, baseOf(r.profile))) : []
+    if (hits.length === 0) {
+      rest.push([name, count])
+      continue
+    }
+    for (const row of hits)
+      notes.set(row.profile.id, [...(notes.get(row.profile.id) ?? []), { name, count, text: rule!.text }])
+  }
+  return { notes, rest }
+}

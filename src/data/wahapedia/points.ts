@@ -10,7 +10,7 @@
  * only ever exists on the device and on the owner's server.
  */
 
-import type { Detachment, PricingBand } from '../model'
+import type { Detachment, PricingBand, WargearPoints } from '../model'
 import type { MfmCatalogue, MfmUnit } from '../mfm/parse'
 import { normaliseName } from '../link/merge'
 import { parsePipeCsv } from '@/stratagems/parseCsv'
@@ -58,8 +58,12 @@ const sentence = (text: string) => {
   return lower.charAt(0).toUpperCase() + lower.slice(1)
 }
 
-function pricingOf(lines: Record<string, string>[]): PricingBand[] {
+/** "per Big Gun" — a wargear option's price, each. */
+const PER = /^per\s+(.+)$/i
+
+function pricingOf(lines: Record<string, string>[]): { pricing: PricingBand[]; wargearPoints: WargearPoints[] } {
   const bands: PricingBand[] = []
+  const wargearPoints: WargearPoints[] = []
   let current: PricingBand | undefined
   for (const line of [...lines].sort((a, b) => Number(a['line']) - Number(b['line']))) {
     const description = (line['description'] ?? '').trim()
@@ -73,13 +77,18 @@ function pricingOf(lines: Record<string, string>[]): PricingBand[] {
     // but are not model counts either; only "N models" lines price a size.
     const size = SIZE.exec(description)
     const points = Number(line['cost'])
+    const per = PER.exec(description)
+    if (per && line['cost'] !== '' && !Number.isNaN(points)) {
+      wargearPoints.push({ name: per[1]!.trim(), points })
+      continue
+    }
     if (!size || !current || line['cost'] === '' || Number.isNaN(points)) {
       if (/^wargear options$/i.test(description)) current = undefined
       continue
     }
     current.costs.push({ models: Number(size[1]), points })
   }
-  return bands.filter((b) => b.costs.length > 0)
+  return { pricing: bands.filter((b) => b.costs.length > 0), wargearPoints }
 }
 
 /**
@@ -107,11 +116,18 @@ export function buildPointsTable(files: WahapediaPointsFiles, book: PointsBook):
   const units = new Map<string, MfmUnit & { faction: string }>()
   for (const d of sheets) {
     const key = normaliseName(d['name'] ?? '')
-    const pricing = pricingOf(costLines.get(d['id'] ?? '') ?? [])
+    const { pricing, wargearPoints } = pricingOf(costLines.get(d['id'] ?? '') ?? [])
     if (pricing.length === 0) continue
     const held = units.get(key)
     if (held && rank(held.faction) >= rank(d['faction_id'])) continue
-    units.set(key, { name: d['name'] ?? '', pricing, leaderTo: [], supportTo: [], faction: d['faction_id'] ?? '' })
+    units.set(key, {
+      name: d['name'] ?? '',
+      pricing,
+      ...(wargearPoints.length > 0 ? { wargearPoints } : {}),
+      leaderTo: [],
+      supportTo: [],
+      faction: d['faction_id'] ?? '',
+    })
   }
 
   const enhancementsBy = new Map<string, { name: string; points?: number }[]>()

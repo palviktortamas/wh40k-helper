@@ -93,6 +93,8 @@ export type EvaluationResult = {
   unitPoints: Record<string, number>
   /** Of those, the points of enhancements inside each unit (an Upgrade on a squad). */
   unitEnhancementPoints: Record<string, number>
+  /** Of those, the points of wargear options inside each unit — upgrades that cost points and are not enhancements. */
+  unitWargearPoints: Record<string, number>
   /** Detachment Points spent, the detachment's own cost included. */
   detachmentPoints: number
   /** Enhancements taken. */
@@ -219,18 +221,22 @@ export function analyseRoster(roster: Roster, graph: CatalogueGraph): Analysis {
   let enhancements = 0
   const unitPoints: Record<string, number> = {}
   const unitEnhancementPoints: Record<string, number> = {}
+  const unitWargearPoints: Record<string, number> = {}
   for (const root of roots) {
     let unit = 0
     let enhancementPoints = 0
+    let wargearPoints = 0
     for (const node of subtree(root)) {
       const cost = (node.costs[COST_TYPE.points] ?? 0) * node.absolute
       unit += cost
       if ((node.costs[COST_TYPE.enhancements] ?? 0) > 0) enhancementPoints += cost
+      else if (node !== root && node.entry.type === 'upgrade') wargearPoints += cost
       detachmentPoints += (node.costs[COST_TYPE.detachmentPoints] ?? 0) * node.absolute
       enhancements += (node.costs[COST_TYPE.enhancements] ?? 0) * node.absolute
     }
     unitPoints[root.selection.id] = unit
     unitEnhancementPoints[root.selection.id] = enhancementPoints
+    unitWargearPoints[root.selection.id] = wargearPoints
     points += unit
   }
 
@@ -257,6 +263,7 @@ export function analyseRoster(roster: Roster, graph: CatalogueGraph): Analysis {
     points,
     unitPoints,
     unitEnhancementPoints,
+    unitWargearPoints,
     detachmentPoints,
     enhancements,
     pointsLimitChecked,

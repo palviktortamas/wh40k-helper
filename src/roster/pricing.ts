@@ -35,6 +35,25 @@ function listedEnhancements(unit: Selection, prices: Map<string, number>): numbe
 }
 
 /**
+ * What the price list charges for the wargear inside a unit: each option it
+ * names, times how many are taken (counts multiply down the tree, a count
+ * being per copy of its parent). Undefined when the list prices no wargear
+ * for this datasheet, so the catalogue's own costs stand.
+ */
+function listedWargear(unit: Selection, sheet: Datasheet | undefined): number | undefined {
+  if (!sheet?.wargearPoints?.length) return undefined
+  const prices = new Map(sheet.wargearPoints.map((w) => [normaliseName(w.name), w.points]))
+  let total = 0
+  const walk = (s: Selection, copies: number) => {
+    const n = copies * s.count
+    total += (prices.get(normaliseName(s.name)) ?? 0) * n
+    for (const child of s.selections) walk(child, n)
+  }
+  for (const child of unit.selections) walk(child, unit.count)
+  return total
+}
+
+/**
  * The manual's price for `models` models of the `ordinal`-th copy (1-based) of
  * a datasheet. A count the list does not price pays the next size up — the
  * same way the catalogue's own size groups behave — and a count beyond the
@@ -56,13 +75,14 @@ export type PricedRoster = {
 
 /**
  * Restates each root unit's points from the manual's bands. A unit's cost from
- * the catalogue also carries the enhancements inside it (an Upgrade on a
- * squad), which the manual does not price, so those are kept on top; only the
- * models' part is replaced, and only when the two disagree.
+ * the catalogue also carries the enhancements and the costed wargear inside it,
+ * which the bands do not include, so those are kept on top; only the models'
+ * part is replaced, and only when the two disagree.
  */
 export function withMfmPoints(
   roster: Roster,
-  evaluation: Pick<EvaluationResult, 'points' | 'unitPoints'> & Partial<Pick<EvaluationResult, 'unitEnhancementPoints'>>,
+  evaluation: Pick<EvaluationResult, 'points' | 'unitPoints'> &
+    Partial<Pick<EvaluationResult, 'unitEnhancementPoints' | 'unitWargearPoints'>>,
   sheets: readonly Datasheet[],
   /** The list's enhancement costs (`enhancementPrices`); without them the catalogue's stand. */
   enhancements: Map<string, number> = new Map(),
@@ -85,7 +105,14 @@ export function withMfmPoints(
     const catalogueEnhancements = evaluation.unitEnhancementPoints?.[unit.id] ?? 0
     const enhancement =
       catalogueEnhancements > 0 ? (listedEnhancements(unit, enhancements) ?? catalogueEnhancements) : 0
-    const price = (listed ?? before - catalogueEnhancements) + enhancement
+    // Wargear options that cost points ("per Big Gun") are paid on top too: at
+    // the list's price where it names them, else at the catalogue's.
+    const catalogueWargear = evaluation.unitWargearPoints?.[unit.id] ?? 0
+    const wargear = listedWargear(unit, sheetOf.get(unit.entryId)) ?? catalogueWargear
+    const price =
+      listed === undefined
+        ? before - catalogueEnhancements - catalogueWargear + enhancement + wargear
+        : listed + enhancement + wargear
     if (price === before) continue
     unitPoints[unit.id] = price
     points += price - before

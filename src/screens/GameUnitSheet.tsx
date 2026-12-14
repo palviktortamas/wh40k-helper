@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { Datasheet, ParsedCatalogue } from '@/data/model'
 import type { GameAction } from '@/play/actions'
 import { STATUS_LABELS, modelsAlive, modelsTotal, type Game, type GameUnit } from '@/play/types'
-import { groupModes, loadoutByModel, weaponCounts } from '@/play/weapons'
+import { groupModes, loadoutByModel, weaponCounts, wargearOnWeapons } from '@/play/weapons'
 import { hostOf } from '@/play/attached'
 import { attachedFamily, detachmentRulesFor, effectsForUnit } from '@/play/unitEffects'
 import { roleKey } from '@/roster/roles'
 import { abilitiesInArmy } from '@/roster/armyAbilities'
 import { StatStrip } from './StatStrip'
 import { WeaponTable } from './WeaponTable'
+import { weaponStratagems } from '@/stratagems/weapons'
+import type { Stratagem } from '@/stratagems/types'
 import { Marked } from './Marked'
 import { scrollToTop } from './scrollToTop'
 import { discoverMarks, invulnerableFrom, rulesAboutMark } from '@/play/marks'
@@ -233,15 +235,16 @@ function Loadout({
  * checkboxes, the detachment's rules that name this unit, and an attached
  * Leader's sheet merged in below.
  *
- * Stratagems are deliberately not here: the phase panel already lists them,
- * and repeating them pushed the stat line — the reason you opened the unit —
- * off the screen.
+ * Stratagems are listed in full on the Strats tab; here only the ones that
+ * would change this unit's weapons are named, one line each, under the table
+ * they change — the stat line, the reason you opened the unit, stays on top.
  */
 export function GameUnitSheet({
   game,
   unit,
   sheets,
   catalogue,
+  stratagems = [],
   dispatch,
   onBack,
 }: {
@@ -249,6 +252,8 @@ export function GameUnitSheet({
   unit: GameUnit
   sheets: Map<string, Datasheet>
   catalogue: ParsedCatalogue | undefined
+  /** The army's stratagems (Core and its detachments'); those that change a weapon are named under it. */
+  stratagems?: readonly Stratagem[]
   dispatch: (action: GameAction) => void
   onBack: () => void
 }) {
@@ -276,7 +281,11 @@ export function GameUnitSheet({
     ),
     99,
   )
-  const { rows, unmatched } = weaponCounts(unit, sheet)
+  const counted = weaponCounts(unit, sheet)
+  const rows = counted.rows
+  // Wargear that changes a weapon ("re-roll with this model's Big Claw") is
+  // said on that weapon's row; only the rest is "Other wargear".
+  const { notes: weaponNotes, rest: unmatched } = wargearOnWeapons(counted.unmatched, sheet?.abilities ?? [], rows)
   // A mob is several model types at once — which models carry the special
   // weapons is what you need when removing casualties or picking who shoots,
   // and a single counted table never says it.
@@ -296,6 +305,7 @@ export function GameUnitSheet({
   })
   const single = unit.models.length === 1 && unit.models[0]!.total === 1 ? unit.models[0] : undefined
   const usedWeapons = useMemo(() => new Set(unit.usedWeapons ?? []), [unit.usedWeapons])
+  const inEffect = new Set((unit.inEffect ?? []).map((r) => r.id))
   const toggleUsed = (weaponId: string, name: string) =>
     dispatch({ type: 'toggleWeaponUsed', unitId: unit.id, weaponId, name })
 
@@ -417,6 +427,9 @@ export function GameUnitSheet({
         mods={mods}
         used={usedWeapons}
         onToggleUsed={toggleUsed}
+        stratagems={weaponStratagems(stratagems, unitKeywords, 'ranged')}
+        notes={weaponNotes}
+        inEffect={inEffect}
       />
       <WeaponTable
         title="Melee weapons"
@@ -425,6 +438,9 @@ export function GameUnitSheet({
         mods={mods}
         used={usedWeapons}
         onToggleUsed={toggleUsed}
+        stratagems={weaponStratagems(stratagems, unitKeywords, 'melee')}
+        notes={weaponNotes}
+        inEffect={inEffect}
       />
       {rows.some((r) => r.count === 0) && (
         // The datasheet's other options — weapons this unit can take and did

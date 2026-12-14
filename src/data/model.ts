@@ -115,6 +115,9 @@ export type PointsAtSize = {
  * A Requisition Threshold band: "your 1st to 3rd units cost …", "your 4th+ …".
  * `from`/`to` are 1-based counts of this datasheet already in the roster.
  */
+/** One wargear option's price from the price list, per copy taken. */
+export type WargearPoints = { name: string; points: number }
+
 export type PricingBand = {
   label?: string
   from: number
@@ -143,6 +146,8 @@ export type Datasheet = {
   basePoints?: number
   /** Authoritative pricing bands, from the MFM mirror where it matched. */
   pricing?: PricingBand[]
+  /** What the price list charges for a wargear option, each ("per Big Gun"), paid on top of the bands. */
+  wargearPoints?: WargearPoints[]
   /** Units this one may lead / support, by name, where the source says so. */
   leaderTo?: string[]
   supportTo?: string[]

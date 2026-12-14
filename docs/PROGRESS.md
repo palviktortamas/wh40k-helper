@@ -2704,3 +2704,16 @@ companions, moves the general to the new leader, and drops what was given to the
   40k markup (`units__item unit role-stripe`, stat strip, models or health line, chips for what is
   on the unit, a one-line quick row −1 model / −1 W and More…; More holds +1 model / heal, Charged,
   + Buff, in range, Banish, the buffs with × to remove, weapons and rules).
+- (Later renamed the AoS Commands tab to Cmds.)
+- **Wargear that costs points** was dropped when the price list restated a unit: `withMfmPoints`
+  replaced the catalogue's whole unit price with the band price, wargear included. The evaluator now
+  reports `unitWargearPoints` (costed upgrades that are not enhancements) and pricing keeps them on
+  top; Wahapedia's "WARGEAR OPTIONS / per X" lines are read into `Datasheet.wargearPoints` and win
+  where they name the option (counts multiply down the tree). A device keeps the catalogue's wargear
+  costs until the owner runs Update points again. `PARSER_VERSION` 10.
+- Wargear that is not a weapon but changes one (its rule names a weapon on the sheet) is said on that
+  weapon's row in the weapons table, in play and in the unit editor (`play/weapons.ts`
+  `wargearOnWeapons`), instead of under "Other wargear".
+- Under each weapons table at the table, the army's stratagems that would change those weapons are
+  named, one line each with CP and when (`stratagems/weapons.ts`); "in effect" once used on the unit.
+  This reverses the old "no stratagems on the unit sheet" rule only for weapon-changing ones.

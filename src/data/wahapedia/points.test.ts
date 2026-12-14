@@ -84,6 +84,11 @@ describe('a faction points table from the export', () => {
     ])
   })
 
+  it('reads what a wargear option costs ("per Big Gun")', () => {
+    expect(table.units.find((u) => u.name === 'Raiders')?.wargearPoints).toEqual([{ name: 'Big Gun', points: 5 }])
+    expect(table.units.find((u) => u.name === 'Grunts')?.wargearPoints).toBeUndefined()
+  })
+
   it('leaves out datasheets the book does not have', () => {
     expect(table.units.map((u) => u.name).sort()).toEqual(['Big Boss', 'Grunts', 'Raiders'])
   })
