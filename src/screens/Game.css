@@ -233,11 +233,32 @@
   font-weight: 600;
 }
 
-.unit__quick,
 .unit__toggles {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+/* The quick buttons stay on one line: they share the width and shrink,
+   and a long model name gives way first. */
+.unit__quick {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.375rem;
+}
+
+.unit__quick > .button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 0.5rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unit__quick > .button .unit__quickWho {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .unit__more {
@@ -552,6 +573,8 @@
 }
 
 .unit__quickWho {
+  min-width: 0;
+  margin-left: 0.25rem;
   font-size: 0.8125rem;
   font-weight: 400;
 }

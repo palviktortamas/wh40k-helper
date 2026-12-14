@@ -2689,3 +2689,6 @@ companions, moves the general to the new leader, and drops what was given to the
   screens (40k and AoS) now have no leave link in the sticky bar; "‹ All games" is at the foot of
   the page (and the bottom menu's Play tab still leads there). The AoS bar is ◀ back a phase,
   where the game is, Next ▶.
+- The 40k card's quick buttons (−1 model, −1 W, More…) stay on one line: `.unit__quick` no longer
+  wraps, the buttons share the width and shrink, a long model name ellipsizes first. Measured at
+  390 px: each row 44 px high. An attached character keeps its own row under its bodyguard.
