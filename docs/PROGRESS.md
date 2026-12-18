@@ -2717,3 +2717,15 @@ companions, moves the general to the new leader, and drops what was given to the
 - Under each weapons table at the table, the army's stratagems that would change those weapons are
   named, one line each with CP and when (`stratagems/weapons.ts`); "in effect" once used on the unit.
   This reverses the old "no stratagems on the unit sheet" rule only for weapon-changing ones.
+
+## Done 2026-12-18 - AoS Update takes unit points from the warscroll pages
+
+- **Bug (owner: "AoS got a new point update, but Update doesn't get it")**: Wahapedia's site had the
+  December Battle Profiles, but the export's `Warscrolls.csv` `Cost` column (and `Source.csv`) still
+  held October's — e.g. Witch Aelves 120 in the CSV, 110 on the page. Update only re-downloaded the CSV.
+- Fix: `installAosFaction` now also reads each priced warscroll's own page (4 at a time, through the
+  relay) and keeps "Points : N" from its battle profile as `AosBundle.pagePoints` (by warscroll id,
+  `warscrollPagePoints` in `fullText.ts`). `parseAosFaction` prefers it over the CSV cost; a page that
+  fails keeps the CSV cost. `AOS_PARSER_VERSION` 9. Checked live on four Daughters of Khaine pages.
+- Not done: Regiments of Renown (virtual rows, no page of their own) still use the CSV cost; no check
+  yet that *every* unit's page agrees with the rule above (spot-checked four).

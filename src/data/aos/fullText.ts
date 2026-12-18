@@ -113,6 +113,16 @@ export function pagesToComplete(o: {
  * points) for what the export's CSV files carry no cost for: battle
  * formations, lores, enhancements. By name key (`fullTextKey`).
  */
+/**
+ * The points a warscroll's own page prints in its battle profile ("Unit Size : 10 Points : 110").
+ * The page follows the publisher's latest Battle Profiles; the export's Cost column can be a
+ * release behind. `undefined` when the page prints none.
+ */
+export function warscrollPagePoints(html: string): number | undefined {
+  const m = /BATTLE PROFILE(?:(?!BATTLE PROFILE)[\s\S]){0,1500}?Points(?:<[^>]*>|\s)*:(?:<[^>]*>|&nbsp;|\s)*(\d+)/i.exec(html)
+  return m ? Number(m[1]) : undefined
+}
+
 export function battleProfilePoints(html: string): Map<string, number> {
   const points = new Map<string, number>()
   const open = /<div[^>]*class="[^"]*\bPitchedBattleProfile\b[^"]*"[^>]*>/gi

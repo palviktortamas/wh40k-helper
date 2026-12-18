@@ -63,12 +63,17 @@ export type AosBundle = {
    * none. Absent on bundles saved before it was read.
    */
   profilePoints?: Record<string, number>
+  /**
+   * Each warscroll's points as its own page prints them, by warscroll id. They win over the
+   * CSV's Cost column, which can lag the site. Absent on bundles saved before it was read.
+   */
+  pagePoints?: Record<string, number>
   /** The core rules' commands, read from the core rules page at install (`commandBlocks`). */
   coreCommands?: { name: string; timing: string; cost: number; html: string }[]
 }
 
 /** Bump when the parsed model changes: installed factions re-parse from their bundle. */
-export const AOS_PARSER_VERSION = 8
+export const AOS_PARSER_VERSION = 9
 
 /** The id an installed AoS faction goes by, beside BSData's catalogue ids. */
 export const aosCatalogueId = (factionId: string) => `aos:${factionId}`
@@ -348,8 +353,9 @@ export function parseAosFaction(bundle: AosBundle): ParsedCatalogue {
     const id = w['id'] ?? ''
     const name = clean(w['name'] ?? '')
     const size = Number(w['UnitSize']) || 1
-    const cost = Number(w['Cost'])
-    const priced = w['Cost'] !== '' && !Number.isNaN(cost)
+    const pagePoints = bundle.pagePoints?.[id]
+    const cost = pagePoints ?? Number(w['Cost'])
+    const priced = pagePoints !== undefined || (w['Cost'] !== '' && !Number.isNaN(cost))
     const reinforced = w['no_reinforced'] !== 'true' && size > 1
     const kw = keywords.get(id) ?? []
     const keyword = (r: Record<string, string>) => (value(r['parameter']) ? `${r['keyword']} (${r['parameter']})` : r['keyword'] ?? '')

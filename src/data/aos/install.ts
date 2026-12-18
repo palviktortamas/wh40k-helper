@@ -14,7 +14,7 @@ import { db, getSetting, setSetting } from '../db'
 import type { CatalogueRecord } from '../db'
 import type { Ability } from '../model'
 import { fetchThroughServer } from '@/sync/server'
-import { abilityBlocks, battleProfilePoints, commandBlocks, fullTextKey, isCut, pagesToComplete } from './fullText'
+import { abilityBlocks, battleProfilePoints, commandBlocks, fullTextKey, isCut, pagesToComplete, warscrollPagePoints } from './fullText'
 import {
   AOS_EXPORT,
   AOS_FILES,
@@ -85,6 +85,25 @@ export async function downloadAosFaction(factionId: string, onStep?: (step: stri
       }
     }
   }
+  // Points as each warscroll's page prints them: the export's Cost column can lag the site's Battle Profiles.
+  const pagePoints: Record<string, number> = {}
+  const priced = parsePipeCsv(bundle.files.warscrolls).filter(
+    (w) => w['virtual'] !== 'true' && w['link'] && w['Cost'] !== '' && !/regiment of renown/i.test(w['role'] ?? ''),
+  )
+  let read = 0
+  const queue = [...priced]
+  const worker = async () => {
+    for (let w = queue.shift(); w; w = queue.shift()) {
+      onStep?.(`Reading the warscrolls' points (${++read}/${priced.length})`)
+      try {
+        const points = warscrollPagePoints(await fetchThroughServer(w['link']!))
+        if (points !== undefined) pagePoints[w['id'] ?? ''] = points
+      } catch {
+        // The export's cost stays for this one.
+      }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()])
   // The core rules' commands (Rally, All-out Attack…): the same for every faction, read once per install.
   let coreCommands: AosBundle['coreCommands']
   try {
@@ -95,7 +114,7 @@ export async function downloadAosFaction(factionId: string, onStep?: (step: stri
   } catch {
     coreCommands = undefined
   }
-  return { ...bundle, fullTexts, ...(profilePoints ? { profilePoints } : {}), ...(coreCommands?.length ? { coreCommands } : {}) }
+  return { ...bundle, fullTexts, ...(Object.keys(pagePoints).length ? { pagePoints } : {}), ...(profilePoints ? { profilePoints } : {}), ...(coreCommands?.length ? { coreCommands } : {}) }
 }
 
 const CORE_RULES_PAGE = `${AOS_EXPORT}/the-rules/the-core-rules/`

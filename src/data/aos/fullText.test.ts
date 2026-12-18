@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abilityBlocks, battleProfilePoints, commandBlocks, isCut, pagesToComplete, fullTextKey } from './fullText'
+import { abilityBlocks, battleProfilePoints, commandBlocks, isCut, pagesToComplete, fullTextKey, warscrollPagePoints } from './fullText'
 
 // Invented markup in the site's shape — no game data.
 const block = (name: string, body: string) =>
@@ -72,5 +72,16 @@ describe('commands from the core rules page', () => {
       { name: 'RALLY UP', timing: 'Any Hero Phase', cost: 1, html: '<b>Effect:</b> Heal.' },
       { name: 'ALL IN', timing: 'Reaction: You declared an ATTACK ability', cost: 1, html: '<b>Effect:</b> Add 1 to hit rolls.' },
     ])
+  })
+})
+
+describe('a warscroll page\'s points', () => {
+  it('reads the points of the battle profile', () => {
+    const html = '<div>BATTLE PROFILE</div><table><tr><td>Unit Size : 10&nbsp;&nbsp;&nbsp; <b>Points</b> : 110 Base size : 25mm</td></tr></table>'
+    expect(warscrollPagePoints(html)).toBe(110)
+  })
+  it('takes none from a page whose profile prints no points', () => {
+    expect(warscrollPagePoints('<div>BATTLE PROFILE</div> Base size : 25mm <div>BATTLE PROFILE</div> Points : 40')).toBe(40)
+    expect(warscrollPagePoints('<p>Points : 5</p> no profile')).toBeUndefined()
   })
 })

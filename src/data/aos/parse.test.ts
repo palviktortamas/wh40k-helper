@@ -272,3 +272,13 @@ describe('an Age of Sigmar faction from the export', () => {
     expect(cutBundle(full, 'AA').files.sources).toContain('Battletome: Blade Sisters')
   })
 })
+
+describe('points read from the warscroll pages', () => {
+  const bundle = { ...cutBundle(full, 'AA'), pagePoints: { '1': 110 } }
+  const parsed = parseAosFaction(bundle)
+  const sheet = (name: string) => parsed.datasheets.find((d) => d.name === name)
+  it('win over the export\'s cost, and the export still prices the rest', () => {
+    expect(sheet('Dancers')?.pricing?.[0]?.costs).toEqual([{ models: 10, points: 110 }, { models: 20, points: 220 }])
+    expect(sheet('Queen Of Blades')?.pricing?.[0]?.costs).toEqual([{ models: 1, points: 400 }])
+  })
+})
