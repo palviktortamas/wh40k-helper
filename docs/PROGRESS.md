@@ -2729,3 +2729,38 @@ companions, moves the general to the new leader, and drops what was given to the
   fails keeps the CSV cost. `AOS_PARSER_VERSION` 9. Checked live on four Daughters of Khaine pages.
 - Not done: Regiments of Renown (virtual rows, no page of their own) still use the CSV cost; no check
   yet that *every* unit's page agrees with the rule above (spot-checked four).
+
+## Done 2026-12-19 - AoS battle tactics cards and battleplans (builder + game)
+
+- **Owner asked:** "add battle plans in the builder and in the play mode: all original 6 in the Scourge of
+  Aqshy season plus the christmas one". On Wahapedia's General's Handbook 2026-27 page, the six original
+  items plus a December one turned out to be **battle tactics cards** (1–6, and Scorched Earth from the
+  10 Dec Christmas countdown). The rules have you pick up to 2 at army composition, mark them on the
+  roster, and complete them in the game, which matches "builder and play mode". The page's 12
+  **battleplans** (Table 1 and Table 2) are read too and picked in the game.
+- `data/aos/battlepack.ts` `parseBattlepack(html)`: every block the page labels "Battle tactics card…"
+  or "Battleplan…" (no names in code): a card's set-up text, its granted abilities, and the 3 tactics
+  (tier, name, text, VP); a plan's twist and scoring text, its abilities apart, and the map image URL
+  (online only; the relay returns text, so no offline maps). `latestHandbookPage` picks the newest
+  `general-s-handbook-YYYY-YY` the core rules page links to, so a new season is picked up by itself.
+  Gotcha: a section title uses the same `h2_ArmyOfRenown` div with no `<h3>` after it, so the label
+  pattern is `[^<]*` or it swallows card 1. Kept as the synced setting `aos.battlepack`, read on every
+  AoS faction install/Update (`install.ts`, after the core rules) and by a "Read them from Wahapedia"
+  button in the builder and the game (`loadBattlepack`).
+- Builder: `AosList.tacticsCards` (ids = page anchors), a checklist capped at 2, each card foldable; a
+  card the pack lost (new season) is flagged with "Take off". Game: new **Plan** tab
+  (`screens/AosBattlepack.tsx` shared parts): VP for both sides (`AosGame.victoryPoints`), the
+  battleplan select grouped by table, and the two cards with "Completed (+N VP)" on the next tier.
+  `aos/tactics.ts` (tested) enforces Affray › Strike › Domination, one per card per turn, only in your
+  turn, and none in the turn you **seized the initiative**: `advance` sets `seizedRound` when you go
+  second and then choose to go first, unless the opponent leads by 11+. Back a phase undoes it.
+  Undo takes back a completion and its VP. The game copies the list's cards at start (`tacticsCards`).
+- Live test `battlepack.live.test.ts`: `WH40K_AOS` dir with `general-s-handbook.html` and
+  `core-rules.html` saved from the site. All 7 cards and 12 plans pass.
+- Walked through in the in-app browser at 390 and 1280 px against `wrangler dev --local --persist-to
+  <scratchpad>` (keeps `.wrangler` out of the tree) with `VITE_SERVER_URL`, real relay: DoK install
+  read the battlepack and the warscroll page points (Witch Aelves 110, Sisters 100); picked 2 cards (the
+  rest disabled); the game's Plan tab blocked tactics in Bob's turn, completed an Affray (+5), blocked
+  the second tier that turn, blocked both after "I go first" from second, and Back restored it.
+- Not done: the opponent's battle tactics (only their VP is kept); battleplan maps offline; the list
+  view and the JSON share don't print the cards yet.

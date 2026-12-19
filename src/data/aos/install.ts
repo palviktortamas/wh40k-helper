@@ -28,6 +28,7 @@ import {
   type AosExport,
 } from './parse'
 import { parsePipeCsv } from '@/stratagems/parseCsv'
+import { latestHandbookPage, parseBattlepack, type AosBattlepack } from './battlepack'
 
 const KEY_PREFIX = 'aos.faction.'
 export const aosFactionKey = (factionId: string) => `${KEY_PREFIX}${factionId}`
@@ -106,13 +107,24 @@ export async function downloadAosFaction(factionId: string, onStep?: (step: stri
   await Promise.all([worker(), worker(), worker(), worker()])
   // The core rules' commands (Rally, All-out Attack…): the same for every faction, read once per install.
   let coreCommands: AosBundle['coreCommands']
+  let coreHtml: string | undefined
   try {
     onStep?.('Reading the core rules')
-    coreCommands = commandBlocks(await fetchThroughServer(CORE_RULES_PAGE))
+    coreHtml = await fetchThroughServer(CORE_RULES_PAGE)
+    coreCommands = commandBlocks(coreHtml)
     // Kept for the account too, so a faction installed before the commands were read has them.
     if (coreCommands.length > 0) await setSetting(CORE_COMMANDS_KEY, coreCommands)
   } catch {
     coreCommands = undefined
+  }
+  // The season's battle tactics cards and battleplans: the same for every faction, kept for the account.
+  if (coreHtml) {
+    try {
+      onStep?.("Reading the season's battlepack")
+      await readBattlepack(coreHtml)
+    } catch {
+      // The faction installs without it; the list builder and the game offer to read it.
+    }
   }
   return { ...bundle, fullTexts, ...(Object.keys(pagePoints).length ? { pagePoints } : {}), ...(profilePoints ? { profilePoints } : {}), ...(coreCommands?.length ? { coreCommands } : {}) }
 }
@@ -134,6 +146,31 @@ export async function loadCoreCommands(): Promise<Ability[]> {
   await setSetting(CORE_COMMANDS_KEY, blocks)
   return commandsFrom(blocks)
 }
+
+/** The season's battlepack (battle tactics cards, battleplans), kept for the account (synced). */
+export const BATTLEPACK_KEY = 'aos.battlepack'
+
+/** The battlepack kept for the account; null until a faction install or `loadBattlepack` read it. */
+export const getBattlepack = () => getSetting<AosBattlepack | null>(BATTLEPACK_KEY, null)
+
+/** Reads the newest General's Handbook the core rules page links to, and keeps its battlepack for the account. */
+async function readBattlepack(coreHtml: string): Promise<AosBattlepack> {
+  const page = latestHandbookPage(coreHtml)
+  if (!page) throw new Error('The core rules page links to no General’s Handbook.')
+  const pack = parseBattlepack(await fetchThroughServer(page), page)
+  if (pack.cards.length === 0 && pack.battleplans.length === 0) throw new Error('The General’s Handbook page held no battle tactics or battleplans.')
+  await setSetting(BATTLEPACK_KEY, pack)
+  window.dispatchEvent(new Event(AOS_BATTLEPACK_CHANGED))
+  return pack
+}
+
+/** Reads the season's battlepack through the server now (the builder's and the game's "Read" button). */
+export async function loadBattlepack(): Promise<AosBattlepack> {
+  return readBattlepack(await fetchThroughServer(CORE_RULES_PAGE))
+}
+
+/** Fired on `window` when the battlepack was read again. */
+export const AOS_BATTLEPACK_CHANGED = 'wh40k:aos-battlepack-changed'
 
 /** Installs (or updates) a faction here and shares it with the account's other devices. */
 export async function installAosFaction(factionId: string, onStep?: (step: string) => void): Promise<void> {

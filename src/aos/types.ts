@@ -60,6 +60,8 @@ export type AosList = {
   prayerLore?: string
   manifestationLore?: string
   enhancements: AosEnhancement[]
+  /** Up to 2 battle tactics cards from the season's battlepack (`AosTacticsCard.id`). */
+  tacticsCards?: string[]
   createdAt: number
   updatedAt: number
   /** The export date the list was built against. */

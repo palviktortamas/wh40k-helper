@@ -15,6 +15,7 @@ import type { WeaponGrant } from '@/play/grants'
 import { factionOptions, type AosBook } from './army'
 import { CHARGED, readEffects, type AosEffect, type AosRuleEffects } from './effects'
 import type { AosList, AosUnit } from './types'
+import { seizes } from './tactics'
 import {
   AOS_COMMAND_POINTS,
   AOS_HISTORY_DEPTH,
@@ -66,6 +67,7 @@ export function newAosGame(list: AosList, book: AosBook, o: { opponentName: stri
     createdAt: now,
     updatedAt: now,
     log: [],
+    ...(list.tacticsCards?.length ? { tacticsCards: [...list.tacticsCards] } : {}),
   }
 }
 
@@ -89,6 +91,8 @@ export function advance(game: AosGame, firstNextRound?: Whose): AosGame {
     // A new round: whoever won the priority roll goes first (the same player, unless told).
     const first = firstNextRound ?? (game.turn === 'mine' ? 'theirs' : 'mine')
     next = { ...game, phase: 'start', round: game.round + 1, turn: first, turnInRound: 1, commandPoints: AOS_COMMAND_POINTS }
+    // Going first after going second seizes the initiative: no battle tactics that turn.
+    if (first === 'mine' && seizes(game, 'mine')) next.seizedRound = next.round
   }
   const turnEnded = next.turn !== game.turn || next.round !== game.round
   const { history = [], ...before } = game

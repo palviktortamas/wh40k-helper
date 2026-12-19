@@ -35,6 +35,8 @@ import { StatStrip } from './StatStrip'
 import { AbilityChips, DatasheetBody } from './DatasheetBody'
 import { Marked } from './Marked'
 import { PointsLimitField } from './PointsLimitField'
+import { PackSource, TacticsCardBody, useBattlepack } from './AosBattlepack'
+import { MAX_TACTICS_CARDS } from '@/aos/tactics'
 import './Datasheets.css'
 import './Rosters.css'
 import './Units.css'
@@ -441,6 +443,18 @@ export function AosListEditor() {
         )
       })}
 
+      {/* --- battle tactics ------------------------------------------------ */}
+      <h3>Battle tactics cards</h3>
+      <TacticsChoice
+        value={list.tacticsCards ?? []}
+        onChange={(ids) => {
+          const next = { ...list }
+          if (ids.length > 0) next.tacticsCards = ids
+          else delete next.tacticsCards
+          update(next)
+        }}
+      />
+
       <p className="muted aoslist__built">Points and rules: Wahapedia, {catalogue.versions.pointsVersion?.slice(0, 10)}.</p>
     </section>
   )
@@ -640,6 +654,58 @@ function SheetPicker({
           )
         })}
       </ul>
+    </div>
+  )
+}
+
+/** Up to `MAX_TACTICS_CARDS` battle tactics cards from the season's battlepack, each with its tactics. */
+function TacticsChoice({ value, onChange }: { value: readonly string[]; onChange: (ids: string[]) => void }) {
+  const battlepack = useBattlepack()
+  const { pack } = battlepack
+  if (pack === undefined) return null
+  // A card the pack no longer has (a new season) is said, so it can be taken off.
+  const lost = value.filter((id) => !pack?.cards.some((c) => c.id === id))
+  const full = value.length >= MAX_TACTICS_CARDS
+  return (
+    <div className="aoslist__tactics">
+      <p className="muted">
+        Pick up to {MAX_TACTICS_CARDS}: {value.length} picked. Tell your opponent which before deployment.
+      </p>
+      {lost.length > 0 && (
+        <p className="data__warn">
+          {lost.length === 1 ? 'A card' : `${lost.length} cards`} picked earlier {lost.length === 1 ? 'is' : 'are'} not in this season's battlepack.{' '}
+          <button className="button button--quiet" onClick={() => onChange(value.filter((id) => !lost.includes(id)))}>
+            Take off
+          </button>
+        </p>
+      )}
+      {pack && (
+        <ul className="bpack__pick">
+          {pack.cards.map((card) => {
+            const on = value.includes(card.id)
+            return (
+              <li key={card.id} className={`bpack__pickRow${on ? ' bpack__pickRow--on' : ''}`}>
+                <label className="bpack__pickLabel">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={!on && full}
+                    onChange={() => onChange(on ? value.filter((id) => id !== card.id) : [...value, card.id])}
+                  />
+                  <span>
+                    {card.name} <span className="muted">· {card.tactics.map((t) => t.name).join(' › ')}</span>
+                  </span>
+                </label>
+                <details className="aoslist__rule">
+                  <summary className="tap">{card.name}: the card</summary>
+                  <TacticsCardBody card={card} />
+                </details>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <PackSource {...battlepack} />
     </div>
   )
 }

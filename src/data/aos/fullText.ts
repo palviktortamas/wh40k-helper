@@ -22,7 +22,7 @@ export const fullTextKey = (name: string): string =>
     .trim()
 
 /** The HTML from `start` to the end of the `<div>` that opens there. */
-function divAt(html: string, start: number): string {
+export function divAt(html: string, start: number): string {
   const tag = /<div\b|<\/div>/gi
   tag.lastIndex = start
   let depth = 0
@@ -109,11 +109,6 @@ export function pagesToComplete(o: {
 }
 
 /**
- * The points a faction page prints in its "BATTLE PROFILE" tables (name,
- * points) for what the export's CSV files carry no cost for: battle
- * formations, lores, enhancements. By name key (`fullTextKey`).
- */
-/**
  * The points a warscroll's own page prints in its battle profile ("Unit Size : 10 Points : 110").
  * The page follows the publisher's latest Battle Profiles; the export's Cost column can be a
  * release behind. `undefined` when the page prints none.
@@ -123,6 +118,11 @@ export function warscrollPagePoints(html: string): number | undefined {
   return m ? Number(m[1]) : undefined
 }
 
+/**
+ * The points a faction page prints in its "BATTLE PROFILE" tables (name,
+ * points) for what the export's CSV files carry no cost for: battle
+ * formations, lores, enhancements. By name key (`fullTextKey`).
+ */
 export function battleProfilePoints(html: string): Map<string, number> {
   const points = new Map<string, number>()
   const open = /<div[^>]*class="[^"]*\bPitchedBattleProfile\b[^"]*"[^>]*>/gi

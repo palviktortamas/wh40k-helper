@@ -102,7 +102,19 @@ export type AosGame = {
   commandsUsed?: string[]
   /** The game as it was before each phase change, newest last, for going back. */
   history?: AosGameSnapshot[]
+  /** The battleplan played (`AosBattleplan.id`). */
+  battleplanId?: string
+  /** The battle tactics cards the list took (`AosTacticsCard.id`), copied when the game started. */
+  tacticsCards?: string[]
+  /** Battle tactics completed, in order. */
+  tacticsDone?: AosTacticDone[]
+  victoryPoints?: { mine: number; theirs: number }
+  /** The battle round in which this player seized the initiative (no battle tactics in that turn). */
+  seizedRound?: number
 }
+
+/** A battle tactic completed: which card, which tier (0 Affray, 1 Strike, 2 Domination), when, for how much. */
+export type AosTacticDone = { card: string; tier: number; round: number; points: number }
 
 /** A game without its own history, as kept for going back a phase. */
 export type AosGameSnapshot = Omit<AosGame, 'history'>

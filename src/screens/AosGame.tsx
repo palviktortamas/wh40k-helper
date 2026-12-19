@@ -38,13 +38,15 @@ import { StatStrip, ModList } from './StatStrip'
 import { WeaponTable } from './WeaponTable'
 import { AbilityChips } from './DatasheetBody'
 import { Marked } from './Marked'
+import { BattleplanBody, PackSource, TacticsCardBody, useBattlepack } from './AosBattlepack'
+import { addPoints, cardsOf, completeTactic, gameCardIds, setBattleplan, tacticState, tiersDone, undoTactic } from '@/aos/tactics'
 import { roleKey } from '@/roster/roles'
 import './Rosters.css'
 import './Units.css'
 import './Game.css'
 import './AosGame.css'
 
-type Tab = 'units' | 'magic' | 'commands' | 'army' | 'phase'
+type Tab = 'units' | 'plan' | 'magic' | 'commands' | 'army' | 'phase'
 
 const DURATION_LABELS: Record<AosDuration, string> = {
   phase: 'this phase',
@@ -72,6 +74,7 @@ export function AosGame() {
   const [sheet, setSheet] = useState<SheetRequest | null>(null)
   /** The core rules' commands kept for the account, for a faction installed before it carried them. */
   const [accountCommands, setAccountCommands] = useState<Ability[]>([])
+  const battlepack = useBattlepack()
 
   useEffect(() => {
     if (!gameId) return
@@ -166,6 +169,7 @@ export function AosGame() {
           {(
             [
               ['units', 'Army'],
+              ['plan', 'Plan'],
               ['magic', 'Magic'],
               ['commands', 'Cmds'],
               ['phase', 'Cues'],
@@ -175,6 +179,7 @@ export function AosGame() {
             <button key={id} role="tab" className="gametabs__tab" aria-selected={tab === id} onClick={() => setTab(id)}>
               {label}
               {id === 'units' && <span className="gametabs__count">{game.units.filter((u) => !u.destroyed).length}</span>}
+              {id === 'plan' && <span className="gametabs__count">{game.victoryPoints?.mine ?? 0}</span>}
               {id === 'phase' && <span className={`gametabs__count${cues.length === 0 ? ' gametabs__count--zero' : ''}`}>{cues.length}</span>}
             </button>
           ))}
@@ -194,6 +199,7 @@ export function AosGame() {
         </div>
       )}
       {tab === 'units' && <UnitsTab game={game} list={list} book={book} onChange={changeUnit} onUpdate={update} onPick={setSheet} />}
+      {tab === 'plan' && <PlanTab game={game} list={list} battlepack={battlepack} onChange={update} />}
       {tab === 'magic' && (
         <MagicTab
           options={magicOptions(game, list, book)}
@@ -797,6 +803,111 @@ function ArmyTab({ game, list, book, onChange, unitName }: { game: Game; list: A
         </section>
       )}
       {states.length === 0 && gifts.length === 0 && <p className="muted">No army-wide options or enhancements in this list.</p>}
+    </>
+  )
+}
+
+// --- battleplan, victory points, battle tactics ------------------------------------------------
+
+function PlanTab({ game, list, battlepack, onChange }: { game: Game; list: AosList; battlepack: ReturnType<typeof useBattlepack>; onChange: (g: Game) => void }) {
+  const { pack } = battlepack
+  const vp = game.victoryPoints ?? { mine: 0, theirs: 0 }
+  const plan = pack?.battleplans.find((p) => p.id === game.battleplanId)
+  const ids = gameCardIds(game, list)
+  const cards = cardsOf(ids, pack ?? null)
+  const completed = (game.tacticsDone ?? []).length
+  // The plans grouped by the page's own table label ("Battleplan 1 (Table 1)" → "Table 1").
+  const groups = new Map<string, NonNullable<typeof pack>['battleplans']>()
+  for (const p of pack?.battleplans ?? []) {
+    const group = /\(([^)]+)\)/.exec(p.label)?.[1] ?? 'Battleplans'
+    groups.set(group, [...(groups.get(group) ?? []), p])
+  }
+  const side = (who: 'mine' | 'theirs', label: string) => (
+    <div className="bpack__side">
+      <span>{label}</span>
+      <strong>{vp[who]}</strong>
+      <div className="bpack__steps">
+        <button className="aosbar__step tap" aria-label={`${label}: one victory point fewer`} onClick={() => onChange(addPoints(game, who, -1))}>
+          −
+        </button>
+        <button className="aosbar__step tap" aria-label={`${label}: one victory point more`} onClick={() => onChange(addPoints(game, who, 1))}>
+          +
+        </button>
+      </div>
+    </div>
+  )
+  return (
+    <>
+      <section className="ucard">
+        <h3>Victory points</h3>
+        <div className="bpack__score">
+          {side('mine', 'You')}
+          {side('theirs', game.opponentName || 'Opponent')}
+        </div>
+        <p className="muted">
+          Battle tactics completed: {completed}. A tie on points goes to whoever completed more.
+          {game.seizedRound === game.round && game.turn === 'mine' && ' You seized the initiative: no battle tactics this turn.'}
+        </p>
+      </section>
+
+      <section className="ucard">
+        <h3>Battleplan</h3>
+        {pack && pack.battleplans.length > 0 && (
+          <label className="aoslist__choice">
+            <select aria-label="Battleplan" value={game.battleplanId ?? ''} onChange={(e) => onChange(setBattleplan(game, e.target.value))}>
+              <option value="">Not picked</option>
+              {[...groups].map(([group, plans]) => (
+                <optgroup key={group} label={group}>
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
+        {plan && <BattleplanBody plan={plan} />}
+        {game.battleplanId && !plan && pack && <p className="data__warn">The battleplan picked is not in this season's battlepack.</p>}
+      </section>
+
+      {cards.map((card) => {
+        const state = tacticState(game, card)
+        const done = tiersDone(game, card.id)
+        return (
+          <section key={card.id} className="ucard">
+            <h3>
+              {card.name} <span className="muted">· {done}/{card.tactics.length}</span>
+            </h3>
+            <TacticsCardBody
+              card={card}
+              done={done}
+              action={
+                <div className="bpack__complete">
+                  <button className="button" disabled={!state.can} onClick={() => onChange(completeTactic(game, card))}>
+                    Completed (+{card.tactics[done]?.points} VP)
+                  </button>
+                  {!state.can && <span className="muted">{state.why}</span>}
+                </div>
+              }
+            />
+            {done > 0 && (
+              <button className="button button--quiet" onClick={() => onChange(undoTactic(game, card.id))}>
+                Undo last ({card.tactics[done - 1]?.name})
+              </button>
+            )}
+          </section>
+        )
+      })}
+      {pack && ids.length === 0 && (
+        <p className="muted">
+          This list takes no battle tactics cards. Pick up to 2 in the list builder (<Link to={`/aos/${list.id}`}>edit the list</Link>); a game already
+          started keeps the cards it began with.
+        </p>
+      )}
+      {ids.length > cards.length && pack && <p className="data__warn">A card this game plays is not in this season's battlepack.</p>}
+      <PackSource {...battlepack} />
     </>
   )
 }

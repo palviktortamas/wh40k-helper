@@ -1,0 +1,127 @@
+/* The season's battlepack: battle tactics cards and battleplans (AosBattlepack.tsx). */
+.bpack__source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.bpack__read {
+  min-height: 44px;
+}
+
+.bpack__setup {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.bpack__timing {
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+
+.bpack__tactics {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bpack__tactic {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.625rem;
+}
+
+/* Done and next are also said in words (✓, the Complete button), never by colour alone. */
+.bpack__tactic--done {
+  opacity: 0.7;
+}
+
+.bpack__tactic--next {
+  border-color: var(--accent);
+}
+
+.bpack__tacticHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.bpack__tier {
+  text-transform: uppercase;
+  font-size: 0.875rem;
+  letter-spacing: 0.02em;
+}
+
+.bpack__vp {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.bpack__complete {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.bpack__pick {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bpack__pickRow {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.25rem 0.75rem;
+}
+
+.bpack__pickRow--on {
+  border-color: var(--accent);
+}
+
+.bpack__pickLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.bpack__pickLabel input {
+  width: 22px;
+  height: 22px;
+}
+
+.bpack__score {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.bpack__side {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.5rem;
+  text-align: center;
+}
+
+.bpack__side strong {
+  display: block;
+  font-size: 1.75rem;
+}
+
+.bpack__steps {
+  display: flex;
+  justify-content: center;
+  gap: 0.375rem;
+}
